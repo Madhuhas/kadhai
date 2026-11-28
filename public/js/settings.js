@@ -1,6 +1,8 @@
 import { $, h, fmtNum, toast, prefs } from './util.js';
-import { state, on } from './store.js';
+import { state, on, emit } from './store.js';
 import { api } from './api.js';
+import { initUpdates, showUpdates } from './updates.js';
+import { reportBug } from './about.js';
 
 /** Register new themes here after adding their variable block to css/themes.css. */
 const THEMES = [
@@ -159,7 +161,166 @@ function initRoutes() {
   on('providers', refresh);
 }
 
+// ------------------------------------------------------- the settings window
+
+/** Every keyboard shortcut, as listed in the window (the palette lists commands, this lists keys). */
+const SHORTCUTS = [
+  ['Ctrl+P', 'open a file by name'],
+  ['Ctrl+Shift+P or F1', 'every command'],
+  ['Ctrl+G', 'go to a line in the open file'],
+  ['Ctrl+S', 'save the open file'],
+  ['Ctrl+F / Ctrl+H', 'find / replace in the open file'],
+  ['Ctrl+Shift+F', 'search all files'],
+  ['Ctrl+`', 'the terminal'],
+  ['Ctrl+Z / Ctrl+Y', 'undo / redo (editor and flows)'],
+  ['Enter', 'send the message (Shift+Enter: a new line)'],
+  ['Esc', 'close a menu or dialog, leave full screen'],
+];
+
+const TEXT_SIZES = ['0.9', '1', '1.12', '1.25'];
+
+function applyTextSize(value) {
+  if (value && value !== '1') root.style.setProperty('--t-scale', value);
+  else root.style.removeProperty('--t-scale');
+}
+
+function applyMotion(value) {
+  if (value === 'off') root.dataset.motion = 'off';
+  else delete root.dataset.motion;
+  // Redraw the kitchen so its animations stop, or start again.
+  const floor = document.querySelector('.floor');
+  if (floor) emit('floor', floor);
+}
+
+/** A short beep when a run ends, made by the page itself (no sound file, no permission). */
+function chime(ok) {
+  const when = prefs.get('chime', 'off');
+  if (when === 'off' || (when === 'hidden' && document.visibilityState === 'visible' && document.hasFocus())) return;
+  try {
+    const ctx = new AudioContext();
+    const notes = ok ? [660, 880] : [440, 330];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = freq;
+      const t = ctx.currentTime + i * 0.16;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.15, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.16);
+    });
+    setTimeout(() => ctx.close(), 800);
+  } catch {
+    // no sound on this computer: nothing to do
+  }
+}
+
+function initWindow() {
+  const dialog = $('#settings-dialog');
+  const sections = [...dialog.querySelectorAll('.settings-section')];
+  const body = $('#settings-body');
+
+  // The side list: one button per section, which scrolls to it; the one in view is marked.
+  const nav = $('#settings-nav');
+  const buttons = sections.map((section) => h('button', { class: 'settings-link', type: 'button', onclick: () => section.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, section.dataset.title));
+  nav.replaceChildren(...buttons);
+  const markInView = () => {
+    const top = body.getBoundingClientRect().top;
+    let at = 0;
+    sections.forEach((s, i) => {
+      if (s.getBoundingClientRect().top - top < 60) at = i;
+    });
+    if (body.scrollTop + body.clientHeight >= body.scrollHeight - 4) at = sections.length - 1;
+    buttons.forEach((b, i) => b.classList.toggle('on', i === at));
+  };
+  body.addEventListener('scroll', markInView, { passive: true });
+
+  $('#shortcut-list').replaceChildren(...SHORTCUTS.flatMap(([keys, what]) => [h('dt', null, h('kbd', null, keys)), h('dd', null, what)]));
+
+  // Look (this browser only).
+  const size = $('#text-size');
+  size.value = TEXT_SIZES.includes(prefs.get('textSize')) ? prefs.get('textSize') : '1';
+  size.onchange = () => {
+    prefs.set('textSize', size.value === '1' ? null : size.value);
+    applyTextSize(size.value);
+  };
+  const motion = $('#motion-select');
+  motion.value = prefs.get('motion') === 'off' ? 'off' : 'on';
+  motion.onchange = () => {
+    prefs.set('motion', motion.value === 'off' ? 'off' : null);
+    applyMotion(motion.value);
+  };
+
+  // Crew (kept by the server: every browser and the CLI see the same). These press the same
+  // controls as the taskbar and the chat, so they ask the same questions (running commands freely).
+  const flame = $('#set-flame');
+  const syncFlame = () => (flame.value = state.app.flame === 'high' ? 'high' : 'low');
+  flame.onchange = async () => {
+    try {
+      await api.setFlame(flame.value);
+      emit('flame');
+    } catch (err) {
+      toast(err.message, 'err');
+      syncFlame();
+    }
+  };
+  const exec = $('#set-exec');
+  const syncExec = () => (exec.value = state.exec?.mode ?? 'ask');
+  exec.onchange = () => {
+    const chatMode = $('#exec-mode');
+    chatMode.value = exec.value;
+    chatMode.dispatchEvent(new Event('change'));
+    setTimeout(syncExec, 0); // a refused "run freely" puts both back
+  };
+  on('flame', syncFlame);
+  on('sync', () => {
+    syncFlame();
+    syncExec();
+  });
+  on('execmode', syncExec);
+
+  const chimeSel = $('#set-chime');
+  chimeSel.value = prefs.get('chime', 'off');
+  chimeSel.onchange = () => {
+    prefs.set('chime', chimeSel.value === 'off' ? null : chimeSel.value);
+    if (chimeSel.value === 'on') chime(true);
+  };
+  on('rundone', ({ ok } = {}) => chime(ok));
+
+  const viaButton = (id) => () => {
+    dialog.close();
+    $(`#${id}`)?.click();
+  };
+  $('#set-keys').onclick = viaButton('keys-btn');
+  $('#set-providers').onclick = viaButton('route-pill');
+  $('#set-folder').onclick = viaButton('folder-btn');
+  $('#set-about-btn').onclick = viaButton('about-btn');
+  $('#set-bug-btn').onclick = reportBug;
+  $('#set-reset').onclick = () => {
+    if (!confirm('Put theme, accent colour, text size, animations, sound, the update check and the window layout back to how they came? Your keys, crew and folders are not touched.')) return;
+    for (const key of ['theme', 'accent', 'textSize', 'motion', 'chime', 'updateAuto', 'layout']) prefs.set(key, null);
+    location.reload();
+  };
+
+  const open = () => {
+    syncFlame();
+    syncExec();
+    $('#set-about-line').textContent = `Kadhai ${state.app.version ?? ''}${state.app.mock ? ', demo mode' : ''}. Look, text size, animations and sound are kept in this browser; the crew settings are kept by Kadhai for every window.`;
+    showUpdates();
+    if (!dialog.open) dialog.showModal();
+    body.scrollTop = 0;
+    markInView();
+  };
+  $('#settings-btn').onclick = open;
+  $('#settings-close').onclick = () => dialog.close();
+  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+  initUpdates();
+}
+
 export function initSettings() {
   initThemes();
   initRoutes();
+  initWindow();
 }

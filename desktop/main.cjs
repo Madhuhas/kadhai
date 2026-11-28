@@ -6,7 +6,7 @@
 // browser (http and https only) or is refused; the page gets no Node.js and runs sandboxed; every
 // permission request (camera, microphone, location...) is refused except copying to the clipboard.
 const { app, BrowserWindow, Menu, dialog, session, shell } = require('electron');
-const { spawn, execFile } = require('node:child_process');
+const { spawn, execFile, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -18,6 +18,31 @@ const CODE = app.isPackaged ? path.join(process.resourcesPath, 'kadhai') : path.
 const DATA = process.env.KADHAI_DATA || (app.isPackaged ? app.getPath('userData') : '');
 const ICON = app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(__dirname, 'build', 'icon.png');
 const BETA = /-beta/.test(app.getVersion()) ? ' (beta)' : '';
+
+const MAC = process.platform === 'darwin';
+
+/**
+ * macOS and Linux start an app from the dock or the menu with a short PATH (on a Mac only
+ * /usr/bin:/bin:/usr/sbin:/sbin), so git, node, npm and the subscription CLIs from Homebrew, nvm
+ * or ~/.local/bin would be "not installed" for the crew and the terminal. Ask the user's login
+ * shell for its PATH once, the way a terminal would see it, and add the usual folders after it.
+ * Windows passes the full PATH to apps already.
+ */
+function loginPath() {
+  if (process.platform === 'win32') return process.env.PATH;
+  const home = process.env.HOME || '';
+  const usual = ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin', `${home}/.local/bin`, `${home}/.npm-global/bin`, `${home}/.volta/bin`, `${home}/.bun/bin`];
+  let fromShell = '';
+  try {
+    const shellFile = process.env.SHELL || (MAC ? '/bin/zsh' : '/bin/bash');
+    const out = execFileSync(shellFile, ['-ilc', 'printf "__KADHAI_PATH__%s__KADHAI_PATH__" "$PATH"'], { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] });
+    fromShell = /__KADHAI_PATH__(.*?)__KADHAI_PATH__/s.exec(out)?.[1] ?? '';
+  } catch {
+    // a slow or broken shell profile: the folders below still help
+  }
+  const parts = [...fromShell.split(':'), ...(process.env.PATH || '').split(':'), ...usual].filter(Boolean);
+  return [...new Set(parts)].join(':');
+}
 
 let server = null; // the server we started, if we did
 let win = null;
@@ -41,7 +66,7 @@ async function startServer() {
   const log = fs.createWriteStream(logFile, { flags: 'w' });
   server = spawn(process.execPath, [path.join(CODE, 'server.js')], {
     cwd: CODE,
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', KADHAI_DESKTOP: '1', ...(DATA ? { KADHAI_DATA: DATA } : {}) },
+    env: { ...process.env, PATH: loginPath(), ELECTRON_RUN_AS_NODE: '1', KADHAI_DESKTOP: '1', ...(DATA ? { KADHAI_DATA: DATA } : {}) },
     // stdin stays open: when we close it, the server shuts down cleanly (server.js watches it).
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
@@ -186,9 +211,11 @@ function createWindow() {
 }
 
 function menu() {
-  // Hidden until Alt is pressed; it gives the usual shortcuts (copy, paste, zoom, reload).
+  // Hidden until Alt is pressed (on a Mac: the menu bar, with the app's own menu first); it gives
+  // the usual shortcuts (copy, paste, zoom, reload, and Cmd+Q on a Mac).
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
+      ...(MAC ? [{ role: 'appMenu' }] : []),
       { role: 'fileMenu' },
       { role: 'editMenu' },
       {
@@ -200,6 +227,7 @@ function menu() {
         submenu: [
           { label: 'Open in your browser', click: () => shell.openExternal(ORIGIN) },
           { label: 'Show the data folder', enabled: Boolean(DATA), click: () => shell.openPath(DATA) },
+          { label: 'Show the server log', enabled: Boolean(DATA), click: () => shell.showItemInFolder(path.join(DATA, 'desktop-server.log')) },
         ],
       },
     ]),

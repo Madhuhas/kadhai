@@ -130,6 +130,7 @@ export const api = {
   skillGallery: () => request('GET', '/api/skills/gallery'),
   importSkill: (url) => request('POST', '/api/skills/import', { url }),
   flame: () => request('GET', '/api/workspace/flame'),
+  updates: (force = false, ask = true) => request('GET', `/api/workspace/updates${!ask ? '?ask=0' : force ? '?force=1' : ''}`),
   setFlame: (flame) => request('PUT', '/api/workspace/flame', { flame }),
   saveSkill: (skill, id = null) => (id ? request('PUT', `/api/skills/${seg(id)}`, skill) : request('POST', '/api/skills', skill)),
   removeSkill: (id) => request('DELETE', `/api/skills/${seg(id)}`),

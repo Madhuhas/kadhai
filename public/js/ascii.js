@@ -14,12 +14,21 @@ import { state } from './store.js';
 
 const TICK_MS = 90;
 const live = new Set(); // { el, draw(tick), missed }
-const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+// Still when the system asks for less motion, or when Animations is off in Settings (data-motion).
+const still = { get matches() { return reduced.matches || document.documentElement.dataset.motion === 'off'; } };
 let tick = 0;
 let timer = null;
 
 function step() {
   if (document.hidden) return;
+  if (still.matches) {
+    // Animations were switched off: what is on screen stays as it is.
+    live.clear();
+    clearInterval(timer);
+    timer = null;
+    return;
+  }
   tick += 1;
   for (const item of live) {
     if (!item.el.isConnected) {

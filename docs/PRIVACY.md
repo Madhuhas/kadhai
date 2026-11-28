@@ -16,6 +16,7 @@ Nothing is sent until you set something up. Each item below happens only because
 | Set up a trigger | Regular checks for new items, from your computer outwards | GitHub, Linear or Telegram, as you chose |
 | Import a skill from a link | One download of that page | The site in the link |
 | Add a connection from the catalog that runs locally | A download of its package | The npm registry |
+| Press **Check now** in settings -> updates, or switch on its once-a-day check (off until you do) | One request for the public list of Kadhai releases, as a browser makes when it opens the releases page; nothing about you or your work | GitHub |
 
 **Choose your providers with care.** A provider receives the code a step needs. Some free tiers may use what you send to improve their models; read each provider's terms before adding a key, and add only providers you are comfortable sharing your code with. A model on your own computer (Ollama, LM Studio) keeps everything local.
 

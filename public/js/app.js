@@ -92,6 +92,7 @@ const handlers = {
     state.lastRun = { ok: Boolean(ok), failed, at: performance.now() };
     state.run = null;
     emit('run');
+    emit('rundone', { ok: Boolean(ok) });
   },
   // Keys changed: providers, demo mode and the welcome text may all differ now.
   'keys:update': () => sync().catch(() => {}),

@@ -16,7 +16,7 @@ Everything you need to use Kadhai, from installing it to automating work with fl
 10. [Connections and tasks from outside](#10-connections-and-tasks-from-outside)
 11. [Kitchens: several projects at once](#11-kitchens-several-projects-at-once)
 12. [Memory and lessons](#12-memory-and-lessons)
-13. [Themes and appearance](#13-themes-and-appearance)
+13. [Settings, themes and updates](#13-settings-themes-and-updates)
 14. [Using Kadhai from other apps (MCP and ACP)](#14-using-kadhai-from-other-apps-mcp-and-acp)
 15. [Safety and privacy](#15-safety-and-privacy)
 16. [Settings file (.env)](#16-settings-file-env)
@@ -85,16 +85,33 @@ Free keys, no card required:
 
 Add keys from at least two providers if you can. Free tiers are small, and with two or more the crew simply moves to the next provider when one says "slow down".
 
-### Or use the desktop app (Windows, beta)
+### Or use the desktop app (Windows, macOS, Linux; beta)
 
-The desktop app is the same Kadhai in a window of its own, with a Start-menu entry, a taskbar icon and an installer. Run **Kadhai-Beta-Setup** and open **Kadhai Beta** from the Start menu. It needs no Node.js: everything it needs is inside.
+The desktop app is the same Kadhai in a window of its own, with an icon and an installer. It needs no Node.js: everything it needs is inside. Download it from the [releases page](https://github.com/Madhuhas/kadhai/releases):
 
-- The installer is not signed yet, so Windows may warn about an unknown publisher the first time. Choose *More info*, then *Run anyway*.
-- Your keys, settings, crew and flows are kept in `%APPDATA%\Kadhai Beta`, separate from a copy you run with `npm start`. *Help > Show the data folder* opens it (press **Alt** to show the menu).
+| Computer | File | How to install |
+| --- | --- | --- |
+| Windows | `Kadhai-Beta-Setup-<version>.exe` | Run it, then open **Kadhai Beta** from the Start menu. The installer is not signed yet, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*. |
+| Mac with Apple silicon (M1 and later), macOS 13 or newer | `Kadhai-Beta-<version>-mac-arm64.dmg` | Open it and drag **Kadhai** into Applications. |
+| Mac with an Intel processor, macOS 13 or newer | `Kadhai-Beta-<version>-mac-x64.dmg` | The same. |
+| Linux (Ubuntu, Debian, Mint) | `Kadhai-Beta-<version>-linux-x64.deb` | `sudo apt install ./Kadhai-Beta-<version>-linux-x64.deb`, then open **Kadhai Beta** from your apps. |
+| Linux (any other) | `Kadhai-Beta-<version>-linux-x64.AppImage` | `chmod +x` the file and run it. |
+
+**The first start on a Mac.** The app is not notarized by Apple yet, so macOS refuses to open it the first time ("cannot be opened" or "is damaged"). Either right-click **Kadhai** in Applications, choose **Open** and confirm, or run this once in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Kadhai.app"
+```
+
+**The AppImage on Ubuntu 24.04 and later** may stop at start with a message about the sandbox, because Ubuntu limits what an app may do unless it is installed. Use the `.deb` there. Older systems may also need `libfuse2` for any AppImage.
+
+- Your keys, settings, crew and flows are kept in the app's data folder, separate from a copy you run with `npm start`: `%APPDATA%\Kadhai Beta` on Windows, `~/Library/Application Support/Kadhai Beta` on a Mac, `~/.config/Kadhai Beta` on Linux. *Help > Show the data folder* opens it (on Windows and Linux press **Alt** to show the menu).
+- On a Mac and on Linux the app reads your shell's `PATH` when it starts, so tools you installed with Homebrew, nvm or pip (git, node, python, the subscription CLIs) work in the crew's commands and the terminal just as in your own terminal.
 - Links to other sites, and the preview of what the crew built, open in your normal browser.
 - If a run is still going when you close the window, Kadhai asks before stopping it.
+- **settings -> updates** tells you when a new version is out, with the file for your computer.
 
-To build the installer yourself, see `desktop/README.md`.
+To build the packages yourself, see `desktop/README.md`.
 
 ### Your first real task
 
@@ -130,14 +147,14 @@ The crew works in the folder shown at the top of the files panel on the left. At
 
 | Area | What it is for |
 | --- | --- |
-| **Taskbar** (top) | **kitchens**, the **crew** list, the model in use, **terminal**, **keys**, **flows**, **connect**, the **flame** (low or high), the **lock** (the window layout, see below), and **more** (browser, about, theme, accent colour). |
+| **Taskbar** (top) | **kitchens**, the **crew** list, the model in use, **terminal**, **keys**, **flows**, **connect**, the **flame** (low or high), the **lock** (the window layout, see below), **settings** (look, crew, updates and shortcuts, see [Settings](#13-settings-themes-and-updates)) and **more** (commands, browser, report a bug, about). |
 | **Files** (left) | The folder the crew works in. **+** new file, **+/** new folder, hover a row to rename or delete, drag to move. `[lock]` marks a file an agent is working on right now. Below it, **Source control** for the folder's git repository. |
 | **Kitchen** (middle) | The live view of a run: its title, the order ticket (each step, who has it and how it went), the kadhai on its stove, and the crew at their stations below it, with the work flying between them. All drawn in text characters; see [the kitchen](#the-kitchen). |
 | **Tabs** (middle) | Next to the kitchen: one tab per agent you open, one for an open file or a diff, and the browser tab. |
 | **Chat** (right) | Where you talk to the Chef, approve commands, read run reports and attach files. |
 | **Usage bar** (bottom) | Tokens used today, and each model's state: in use, ready, cooling down after a rate limit (with a countdown), or off. Click a model for details. |
 
-On a phone the taskbar keeps only **kitchens**, **crew**, the flame and **more**; terminal, keys, flows, connect, providers and the layout lock are inside **more**.
+On a phone the taskbar keeps only **kitchens**, **crew**, the flame and **more**; terminal, keys, flows, connect, providers, settings and the layout lock are inside **more**.
 
 Keyboard shortcuts: `Enter` send, `Shift+Enter` new line, `Ctrl+K` jump to the chat box, `Ctrl+S` save the file in front, `Ctrl+P` open a file by name, `Ctrl+Shift+P` (or `F1`) run any command, `Ctrl+Shift+F` search all files, `` Ctrl+` `` open the terminal, `Esc` close a dialog or menu, or bring a full-screen window back to its normal size.
 
@@ -282,7 +299,7 @@ Open **keys** in the taskbar. The providers you use come first, each with its ke
 
 Gemini, Groq and Cerebras are the main free providers. Under *More free providers* you will find Mistral, OpenRouter, NVIDIA NIM, SambaNova, Hugging Face, Cohere and Z.ai. Things to know:
 
-- Several keys for the same provider are fine; each adds its own quota.
+- You can add more than one key for a provider (for example a personal and a work account). Follow each provider's terms: most don't allow creating extra accounts to get around free-tier limits.
 - Free model line-ups change often. **Browse models** on a provider's card fetches what it offers right now; click to add or remove models. If a model is retired, Kadhai switches its route off and moves on.
 - Your prompts and code go to the providers you add keys for. Add only the ones you are comfortable sending your code to.
 - Most of the extra providers were checked to exist and to reject a wrong key, but have not been used with a real key yet. Groq has been used end to end.
@@ -549,9 +566,33 @@ Agents still never see your chat history. Lessons are capped at a few short line
 
 ---
 
-## 13. Themes and appearance
+## 13. Settings, themes and updates
 
-**more -> Theme** offers nine themes. Each changes more than colour: typefaces, shapes, window style, background and effects. The kitchen takes deeper colours on light themes and brighter ones on dark themes, and the kadhai is shaded with each theme's own characters.
+**settings** in the taskbar opens one window with everything you can set. The list on its left jumps to each part:
+
+| Part | What is in it |
+| --- | --- |
+| **look** | Theme, accent colour, text size (small to larger, for every window) and animations (switch them off for still pictures: calmer, and less work for an older computer). |
+| **crew** | The flame and whether agents may run commands (the same settings as in the taskbar and under the chat), a sound when a run ends (off, only when Kadhai is not in front, or always), and buttons for keys, providers and opening another folder. |
+| **updates** | Which version you have, whether a newer one is out, and how to update this copy. |
+| **shortcuts** | Every keyboard shortcut. |
+| **about** | The About panel, reporting a bug, and **Reset this browser's settings**. |
+
+The look, text size, animations and sound are kept in this browser (each browser, and the desktop app, has its own). The crew settings are kept by Kadhai, so every window sees the same.
+
+### Updating Kadhai
+
+**settings -> updates -> Check now** asks GitHub's list of Kadhai releases whether a newer version is out. Switch **Check once a day** on and Kadhai asks by itself once a day while it is open; it is off until you do, because Kadhai contacts nothing you did not ask for. The **settings** button shows **new** while a newer version is waiting. The check sends nothing about you or your work: it is the same request a browser makes to read the releases page. Kadhai never downloads or installs anything by itself; it tells you what to do for the way you run it:
+
+- **The desktop app:** a **Download** button fetches the new installer for your computer (on a Mac, the `.dmg` for your processor). Install it over the old one: your keys, settings and folders stay.
+- **A git clone:** stop Kadhai, run `git pull` and `npm install` in its folder, and start it again.
+- **A downloaded folder:** download the new version and put it in place of the old folder, keeping your own files (`.env` and every `*.local.*` file), then `npm install`.
+
+A beta follows the next betas; a stable version only follows stable versions.
+
+### Themes
+
+**settings -> look -> Theme** offers nine themes. Each changes more than colour: typefaces, shapes, window style, background and effects. The kitchen takes deeper colours on light themes and brighter ones on dark themes, and the kadhai is shaded with each theme's own characters.
 
 | Theme | Character |
 | --- | --- |
@@ -565,7 +606,7 @@ Agents still never see your chat history. Lessons are capped at a few short line
 | Amber CRT | An old amber terminal: `[ BRACKETED ]` buttons, scanlines, a power-on effect |
 | High contrast | Bigger, bolder text, thick frames and focus rings |
 
-**Accent colour** (under more) changes the main highlight colour in any theme; double-click it to reset. Fonts come from your computer, so Kadhai works offline; if a theme's font is not installed, a similar one is used. In every theme, body text, secondary text, buttons and the terminal meet the WCAG AA contrast level (4.5:1), and effects stop when your system asks to reduce motion.
+**Accent colour** (in **settings -> look**) changes the main highlight colour in any theme; double-click it to reset. Fonts come from your computer, so Kadhai works offline; if a theme's font is not installed, a similar one is used. In every theme, body text, secondary text, buttons and the terminal meet the WCAG AA contrast level (4.5:1), and effects stop when your system asks to reduce motion or when **Animations** is off.
 
 ---
 
@@ -681,6 +722,15 @@ If you start a sign-in and do not finish it, Kadhai stops starting that connecti
 
 **The kitchen looks different on another computer.**
 Themes use fonts installed on your computer; where one is missing, a similar font is used.
+
+**On a Mac: "Kadhai cannot be opened" or "Kadhai is damaged".**
+The app is not notarized by Apple yet, and macOS blocks apps from the internet it does not know. Right-click Kadhai in Applications and choose **Open**, or run `xattr -dr com.apple.quarantine /Applications/Kadhai.app` once in Terminal.
+
+**On Linux the AppImage stops at once with "The SUID sandbox helper binary was found, but is not configured correctly".**
+Ubuntu 24.04 and later do not let an app that is not installed set up its own sandbox. Install the `.deb` instead; it sets the sandbox up when it installs.
+
+**settings -> updates says it could not check.**
+Kadhai could not reach GitHub (no internet, a firewall, or too many checks from your address in an hour). Try again later, or look at the [releases page](https://github.com/Madhuhas/kadhai/releases) yourself.
 
 **Something went wrong on this page.**
 Reload the page. If it keeps happening, open **more -> about**, press **Copy details** and include that in your report; it contains no keys or tokens.

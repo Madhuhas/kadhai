@@ -17,11 +17,11 @@
   --s5: 24px;
   --s6: 32px;
   /* Exact at ordinary widths, growing a little on very wide screens. */
-  --t-micro: clamp(11.5px, 0.8vw, 14px);
-  --t-small: clamp(12.5px, 0.88vw, 15px);
-  --t-ui: clamp(13px, 0.92vw, 16px);
-  --t-body: clamp(13.5px, 0.96vw, 17px);
-  --t-title: clamp(15px, 1.05vw, 19px);
+  --t-micro: calc(clamp(11.5px, 0.8vw, 14px) * var(--t-scale, 1));
+  --t-small: calc(clamp(12.5px, 0.88vw, 15px) * var(--t-scale, 1));
+  --t-ui: calc(clamp(13px, 0.92vw, 16px) * var(--t-scale, 1));
+  --t-body: calc(clamp(13.5px, 0.96vw, 17px) * var(--t-scale, 1));
+  --t-title: calc(clamp(15px, 1.05vw, 19px) * var(--t-scale, 1));
   /* No web font (the app works offline): JetBrains Mono if it is installed. */
   --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', Menlo, 'Courier New', monospace;
   --font-ui: var(--font-mono);
@@ -603,11 +603,11 @@
   --r-s: 2px;
   --r-m: 2px;
   --r-l: 2px;
-  --t-micro: clamp(13px, 0.9vw, 15px);
-  --t-small: clamp(14px, 0.98vw, 16px);
-  --t-ui: clamp(14.5px, 1.02vw, 17px);
-  --t-body: clamp(15px, 1.06vw, 18px);
-  --t-title: clamp(17px, 1.18vw, 21px);
+  --t-micro: calc(clamp(13px, 0.9vw, 15px) * var(--t-scale, 1));
+  --t-small: calc(clamp(14px, 0.98vw, 16px) * var(--t-scale, 1));
+  --t-ui: calc(clamp(14.5px, 1.02vw, 17px) * var(--t-scale, 1));
+  --t-body: calc(clamp(15px, 1.06vw, 18px) * var(--t-scale, 1));
+  --t-title: calc(clamp(17px, 1.18vw, 21px) * var(--t-scale, 1));
   --ascii-ramp: '.:+#@';
   --bg: #000000;
   --dot: #000000;
