@@ -92,8 +92,8 @@ The desktop app is the same Kadhai in a window of its own, with an icon and an i
 | Computer | File | How to install |
 | --- | --- | --- |
 | Windows | `Kadhai-Beta-Setup-<version>.exe` | Run it, then open **Kadhai Beta** from the Start menu. The installer is not signed yet, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*. |
-| Mac with Apple silicon (M1 and later) | `Kadhai-Beta-<version>-mac-arm64.dmg` | Open it and drag **Kadhai** into Applications. |
-| Mac with an Intel processor | `Kadhai-Beta-<version>-mac-x64.dmg` | The same. |
+| Mac with Apple silicon (M1 and later), macOS 13 or newer | `Kadhai-Beta-<version>-mac-arm64.dmg` | Open it and drag **Kadhai** into Applications. |
+| Mac with an Intel processor, macOS 13 or newer | `Kadhai-Beta-<version>-mac-x64.dmg` | The same. |
 | Linux (Ubuntu, Debian, Mint) | `Kadhai-Beta-<version>-linux-x64.deb` | `sudo apt install ./Kadhai-Beta-<version>-linux-x64.deb`, then open **Kadhai Beta** from your apps. |
 | Linux (any other) | `Kadhai-Beta-<version>-linux-x64.AppImage` | `chmod +x` the file and run it. |
 
@@ -722,6 +722,15 @@ If you start a sign-in and do not finish it, Kadhai stops starting that connecti
 
 **The kitchen looks different on another computer.**
 Themes use fonts installed on your computer; where one is missing, a similar font is used.
+
+**On a Mac: "Kadhai cannot be opened" or "Kadhai is damaged".**
+The app is not notarized by Apple yet, and macOS blocks apps from the internet it does not know. Right-click Kadhai in Applications and choose **Open**, or run `xattr -dr com.apple.quarantine /Applications/Kadhai.app` once in Terminal.
+
+**On Linux the AppImage stops at once with "The SUID sandbox helper binary was found, but is not configured correctly".**
+Ubuntu 24.04 and later do not let an app that is not installed set up its own sandbox. Install the `.deb` instead; it sets the sandbox up when it installs.
+
+**settings -> updates says it could not check.**
+Kadhai could not reach GitHub (no internet, a firewall, or too many checks from your address in an hour). Try again later, or look at the [releases page](https://github.com/Madhuhas/kadhai/releases) yourself.
 
 **Something went wrong on this page.**
 Reload the page. If it keeps happening, open **more -> about**, press **Copy details** and include that in your report; it contains no keys or tokens.
