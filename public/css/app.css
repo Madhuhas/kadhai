@@ -1291,7 +1291,9 @@ textarea:focus, input[type='text']:focus, input[type='password']:focus {
   .brand { gap: 6px; }
   /* "low" or "high" is enough on a phone; the button's title still says flame. */
   .flame-word { display: none; }
-  .chat-controls .select { max-width: 9ch; }
+  /* The command setting takes the room between attach and Send (basis 0, so it never pushes Send to a new line). */
+  .chat-controls .select { flex: 1 1 0; }
+  .chat-controls .spacer { display: none; }
   #app[data-max] { grid-template-rows: auto minmax(0, 1fr) auto; }
   /* Menus open the full width of the screen, under their button, instead of running off the side. */
   .menu { position: static; }
@@ -1424,7 +1426,7 @@ textarea:focus, input[type='text']:focus, input[type='password']:focus {
 .settings-body { scroll-padding-top: var(--s2); }
 .settings-section { padding-bottom: var(--s3); }
 .settings-section:last-child { min-height: 100%; }
-.set-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 280px); align-items: center; gap: var(--s2) var(--s4); padding: var(--s2) 0; border-bottom: 1px dashed var(--line); }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 320px); align-items: center; gap: var(--s2) var(--s4); padding: var(--s2) 0; border-bottom: 1px dashed var(--line); }
 .set-row > label { display: flex; flex-direction: column; gap: 2px; font-weight: 500; }
 .set-row > label .muted { font-weight: 400; font-size: var(--t-micro); }
 .set-row .select { width: 100%; }
