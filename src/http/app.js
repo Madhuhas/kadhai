@@ -12,6 +12,7 @@ import { licenseText } from '../config.js';
 import { replaceInWorkspace, searchWorkspace } from '../core/search.js';
 import { checkAll, checkFile } from '../core/problems.js';
 import { saveAttachment } from '../core/attachments.js';
+import { Updates } from '../core/updates.js';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const hostOf = (value) => String(value ?? '').replace(/:\d+$/, '').toLowerCase();
@@ -422,6 +423,9 @@ function workspaceRouter(host) {
   // The flame (low / high): it outlives a folder switch, so it lives with the host, not the engine.
   router.get('/flame', (_req, res) => res.json(host.flameInfo()));
   router.put('/flame', wrap(async (req, res) => res.json(await host.setFlame(req.body?.flame ?? null))));
+  // Is there a newer Kadhai? One outward look at GitHub's releases list, cached for an hour.
+  const updates = () => (host.updates ??= new Updates({ version: host.engine.config.version, root: host.engine.config.root }));
+  router.get('/updates', wrap(async (req, res) => res.json(req.query.ask === '0' ? updates().local() : await updates().check({ force: req.query.force === '1' }))));
   // Rooms: other folders open at the same time, each in a server and a window of its own.
   const rooms = () => {
     if (!host.rooms) throw Object.assign(new Error('Rooms are not available here'), { status: 404 });

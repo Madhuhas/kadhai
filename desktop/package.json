@@ -10,7 +10,9 @@
   "scripts": {
     "start": "node start.cjs",
     "build": "electron-builder --win",
-    "build:dir": "electron-builder --win --dir"
+    "build:dir": "electron-builder --win --dir",
+    "build:mac": "electron-builder --mac",
+    "build:linux": "electron-builder --linux"
   },
   "devDependencies": {
     "electron": "44.9.3",
@@ -44,19 +46,6 @@
         ]
       },
       {
-        "from": "../node_modules",
-        "to": "kadhai/node_modules",
-        "filter": [
-          "**/*",
-          "!node-pty/**/*.pdb",
-          "!node-pty/prebuilds/darwin-*/**",
-          "!node-pty/prebuilds/win32-arm64/**",
-          "!node-pty/deps/**",
-          "!node-pty/src/**",
-          "!node-pty/third_party/**"
-        ]
-      },
-      {
         "from": "build/icon.png",
         "to": "icon.png"
       }
@@ -65,7 +54,26 @@
       "target": [
         "nsis"
       ],
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "extraResources": [
+        {
+          "from": "../node_modules",
+          "to": "kadhai/node_modules",
+          "filter": [
+            "**/*",
+            "!node-pty/**/*.pdb",
+            "!node-pty/deps/**",
+            "!node-pty/src/**",
+            "!node-pty/third_party/**",
+            "!node-pty/scripts/**",
+            "!node-pty/binding.gyp",
+            "!node-pty/build/**/obj.target/**",
+            "!node-pty/build/**/.deps/**",
+            "!node-pty/prebuilds/darwin-*/**",
+            "!node-pty/prebuilds/win32-arm64/**"
+          ]
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -74,6 +82,107 @@
       "artifactName": "Kadhai-Beta-Setup-${version}.${ext}",
       "shortcutName": "Kadhai Beta",
       "license": "../LICENSE"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "Kadhai-Beta-${version}-mac-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "../node_modules",
+          "to": "kadhai/node_modules",
+          "filter": [
+            "**/*",
+            "!node-pty/**/*.pdb",
+            "!node-pty/deps/**",
+            "!node-pty/src/**",
+            "!node-pty/third_party/**",
+            "!node-pty/scripts/**",
+            "!node-pty/binding.gyp",
+            "!node-pty/build/**/obj.target/**",
+            "!node-pty/build/**/.deps/**",
+            "!node-pty/prebuilds/win32-*/**"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "Kadhai Beta ${version}",
+      "artifactName": "Kadhai-Beta-${version}-mac-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "Development",
+      "synopsis": "A local, free multi-agent coding workspace",
+      "description": "Kadhai: a crew of AI agents that plan, write, review and fix code in a folder on your computer, on free API keys.",
+      "maintainer": "Kotini Sai Madhuhas",
+      "artifactName": "Kadhai-Beta-${version}-linux-${arch}.${ext}",
+      "executableName": "kadhai",
+      "extraResources": [
+        {
+          "from": "../node_modules",
+          "to": "kadhai/node_modules",
+          "filter": [
+            "**/*",
+            "!node-pty/**/*.pdb",
+            "!node-pty/deps/**",
+            "!node-pty/src/**",
+            "!node-pty/third_party/**",
+            "!node-pty/scripts/**",
+            "!node-pty/binding.gyp",
+            "!node-pty/build/**/obj.target/**",
+            "!node-pty/build/**/.deps/**",
+            "!node-pty/prebuilds/darwin-*/**",
+            "!node-pty/prebuilds/win32-*/**"
+          ]
+        }
+      ]
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ]
     }
   }
 }

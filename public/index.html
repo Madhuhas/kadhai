@@ -62,9 +62,11 @@
         </details>
         <!-- Locked: the default grid. Unlocked: drag window edges, show any window full screen. -->
         <button id="layout-btn" class="pill" type="button" aria-label="Layout locked" title="Unlock to resize the windows and open any of them full screen"><span class="lock-icon" aria-hidden="true"></span></button>
-        <!-- The things used now and then: one menu instead of three more buttons. -->
+        <!-- Settings: the look, the crew, updates and shortcuts, in one window. -->
+        <button id="settings-btn" class="pill" type="button" title="Settings: look, crew, updates and shortcuts">settings<span id="settings-dot" class="badge on" hidden>new</span></button>
+        <!-- The things used now and then: one menu instead of more buttons. -->
         <details id="more-menu" class="menu">
-          <summary class="pill" title="Browser, theme and about">more</summary>
+          <summary class="pill" title="Commands, browser, bug report and about">more</summary>
           <div class="menu-panel more-panel">
             <!-- On a phone the taskbar keeps only kitchens, crew, the flame and this menu; the rest moves here. -->
             <button class="menu-item phone-only" type="button" data-proxy="term-btn">terminal <span class="muted">run commands in the folder</span></button>
@@ -72,13 +74,12 @@
             <button class="menu-item phone-only" type="button" data-proxy="flows-btn">flows <span class="muted">tasks that start on their own</span></button>
             <button class="menu-item phone-only" type="button" data-proxy="mcp-btn">connect <span class="muted">apps for the crew to use</span></button>
             <button class="menu-item phone-only" type="button" data-proxy="route-pill">providers <span class="muted">which model is in use</span></button>
+            <button class="menu-item phone-only" type="button" data-proxy="settings-btn">settings <span class="muted">look, crew, updates</span><span id="settings-dot-more" class="badge on" hidden>new version</span></button>
             <button id="more-layout" class="menu-item phone-only" type="button" data-proxy="layout-btn">unlock layout <span class="muted">show a window full screen</span></button>
             <button id="palette-btn" class="menu-item" type="button" title="Every command, and any file by name">commands <span class="muted">Ctrl+Shift+P, files: Ctrl+P</span></button>
             <button id="browser-btn" class="menu-item" type="button" title="A page on this computer - the folder's preview, or a dev server - in a tab">browser <span class="muted">open a page in a tab</span></button>
             <button id="bug-btn" class="menu-item" type="button" title="Kadhai is in beta: tell us what went wrong. Opens the bug form on GitHub with your version and setup filled in">report a bug <span class="muted">it helps a lot in beta</span></button>
             <button id="about-btn" class="menu-item" type="button" title="Version, where it runs, what is set up">about <span class="muted">version and settings</span></button>
-            <label>Theme<select id="theme-select" class="select"></select></label>
-            <label>Accent colour <span class="muted">(double-click to reset)</span><input id="accent-pick" class="accent-pick" type="color"></label>
           </div>
         </details>
       </div>
@@ -367,6 +368,102 @@
         <button id="skill-save" class="btn sm primary">Save skill</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Settings: kept in this browser (look, sound) or on the server (crew), and updates. -->
+  <dialog id="settings-dialog" class="dialog settings-window" aria-labelledby="settings-title">
+    <div class="panel-head">
+      <strong id="settings-title">settings.ini</strong>
+      <span class="spacer"></span>
+      <button id="settings-close" class="icon-btn" title="Close" type="button">&times;</button>
+    </div>
+    <div class="settings-wrap">
+      <nav id="settings-nav" class="settings-nav" aria-label="Settings sections"></nav>
+      <div id="settings-body" class="dialog-body settings-body">
+        <section id="set-look" class="settings-section" data-title="look">
+          <h4 class="first">look</h4>
+          <div class="set-row">
+            <label for="theme-select">Theme <span class="muted">colours, fonts and corners</span></label>
+            <select id="theme-select" class="select"></select>
+          </div>
+          <div class="set-row">
+            <label for="accent-pick">Accent colour <span class="muted">double-click to reset</span></label>
+            <input id="accent-pick" class="accent-pick" type="color">
+          </div>
+          <div class="set-row">
+            <label for="text-size">Text size <span class="muted">every window</span></label>
+            <select id="text-size" class="select">
+              <option value="0.9">Small</option>
+              <option value="1">Normal</option>
+              <option value="1.12">Large</option>
+              <option value="1.25">Larger</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <label for="motion-select">Animations <span class="muted">the kadhai, the cooks, tickets</span></label>
+            <select id="motion-select" class="select">
+              <option value="on">On</option>
+              <option value="off">Off (still pictures, less work for the computer)</option>
+            </select>
+          </div>
+        </section>
+        <section id="set-crew" class="settings-section" data-title="crew">
+          <h4>crew</h4>
+          <div class="set-row">
+            <label for="set-flame">Flame <span class="muted">also in the taskbar</span></label>
+            <select id="set-flame" class="select">
+              <option value="low">Low: saves tokens, best on free keys</option>
+              <option value="high">High: better results, more tokens</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <label for="set-exec">Agent commands <span class="muted">also under the chat</span></label>
+            <select id="set-exec" class="select">
+              <option value="ask">Ask before commands</option>
+              <option value="auto">Run commands freely</option>
+              <option value="off">No commands</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <label for="set-chime">Sound when a run ends <span class="muted">a short beep, made in the page</span></label>
+            <select id="set-chime" class="select">
+              <option value="off">Off</option>
+              <option value="hidden">Only when Kadhai is not in front</option>
+              <option value="on">Always</option>
+            </select>
+          </div>
+          <div class="dialog-actions">
+            <button id="set-keys" class="btn sm" type="button">Keys and models...</button>
+            <button id="set-providers" class="btn sm" type="button">Providers...</button>
+            <button id="set-folder" class="btn sm" type="button">Open another folder...</button>
+          </div>
+        </section>
+        <section id="set-updates" class="settings-section" data-title="updates">
+          <h4>updates</h4>
+          <div id="update-status" class="update-status" role="status"></div>
+          <div class="set-row">
+            <label for="update-auto">Check once a day <span class="muted">asks github.com, sends nothing about you</span></label>
+            <select id="update-auto" class="select">
+              <option value="on">On</option>
+              <option value="off">Off: only when I press Check</option>
+            </select>
+          </div>
+        </section>
+        <section id="set-keys-list" class="settings-section" data-title="shortcuts">
+          <h4>shortcuts</h4>
+          <dl id="shortcut-list" class="about-list shortcut-list"></dl>
+        </section>
+        <section id="set-about" class="settings-section" data-title="about">
+          <h4>about</h4>
+          <p id="set-about-line" class="muted"></p>
+          <div class="dialog-actions">
+            <button id="set-about-btn" class="btn sm" type="button">About Kadhai...</button>
+            <button id="set-bug-btn" class="btn sm" type="button">Report a bug</button>
+            <button id="set-reset" class="btn sm" type="button" title="Theme, accent, text size, animations, sound, layout: back to how they came">Reset this browser's settings</button>
+          </div>
+        </section>
+      </div>
+    </div>
   </dialog>
 
   <dialog id="about-dialog" class="dialog narrow">

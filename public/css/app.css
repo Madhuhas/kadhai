@@ -1413,3 +1413,38 @@ textarea:focus, input[type='text']:focus, input[type='password']:focus {
 .checks { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); font-size: var(--t-ui); }
 .checks label { display: inline-flex; align-items: center; gap: 6px; margin: 0 !important; font: inherit !important; text-transform: none !important; letter-spacing: 0 !important; cursor: pointer; }
 .connector-note { margin: var(--s2) 0 0 !important; font-size: var(--t-small); line-height: 1.5; }
+
+/* ========================================================== settings window */
+.dialog.settings-window { width: min(820px, 94vw); height: min(640px, 88vh); }
+.settings-wrap { flex: 1; min-height: 0; display: grid; grid-template-columns: 150px minmax(0, 1fr); }
+.settings-nav { display: flex; flex-direction: column; gap: 2px; padding: var(--s3) var(--s2); border-right: 1px solid var(--line); overflow: auto; }
+.settings-link { padding: 6px var(--s2); border: 1px solid transparent; border-radius: var(--r-s); background: none; color: var(--muted); font: 500 var(--t-small) var(--font-mono); text-align: left; cursor: pointer; }
+.settings-link:hover { color: var(--text); border-color: var(--line); }
+.settings-link.on { color: var(--text); border-color: var(--line); background: var(--raised); }
+.settings-body { scroll-padding-top: var(--s2); }
+.settings-section { padding-bottom: var(--s3); }
+.settings-section:last-child { min-height: 100%; }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 280px); align-items: center; gap: var(--s2) var(--s4); padding: var(--s2) 0; border-bottom: 1px dashed var(--line); }
+.set-row > label { display: flex; flex-direction: column; gap: 2px; font-weight: 500; }
+.set-row > label .muted { font-weight: 400; font-size: var(--t-micro); }
+.set-row .select { width: 100%; }
+.settings-section .dialog-actions { margin-top: var(--s3); }
+.update-status .about-list { margin-bottom: var(--s3); }
+.update-line { font-weight: 500; }
+.update-line.ok { color: var(--ok); }
+.update-line.warn { color: var(--warn); }
+.update-how { color: var(--muted); font-size: var(--t-small); }
+.update-code, .update-notes pre { margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-s); background: var(--term-bg); color: var(--term-text); font: var(--t-small)/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.update-notes { margin: 0 0 var(--s2); }
+.update-notes summary { cursor: pointer; color: var(--muted); font-size: var(--t-small); margin-bottom: var(--s2); }
+.update-notes pre { max-height: 220px; overflow: auto; }
+.shortcut-list kbd { padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: var(--r-s); background: var(--raised); font: var(--t-micro) var(--font-mono); white-space: nowrap; }
+#settings-btn .badge { margin-left: 4px; }
+@media (max-width: 620px) {
+  #settings-btn { display: none; }
+  .settings-wrap { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .settings-nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); padding: var(--s2); }
+  .set-row { grid-template-columns: 1fr; }
+}
+/* Animations switched off in Settings: everything stands still, as with the system's reduce motion. */
+[data-motion='off'] * { animation: none !important; transition: none !important; }

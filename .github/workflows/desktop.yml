@@ -1,6 +1,8 @@
-# Builds the Windows installer on GitHub from the code in the repository, so a release can be traced
-# back to its source (and, later, signed: SignPath asks for exactly this). Run it by hand from the
-# Actions tab to get the installer as an artifact; publishing a release builds it and attaches it.
+# Builds the desktop app for Windows, macOS and Linux on GitHub from the code in the repository, so
+# a release can be traced back to its source (and, later, signed: SignPath asks for exactly this).
+# Every package is started once and checked (desktop/smoke.cjs: the server, the dashboard, the update
+# check and the real terminal) before it is kept. Run it by hand from the Actions tab to get the
+# packages as artifacts; publishing a release builds them and attaches them to it.
 name: Desktop build
 
 on:
@@ -13,8 +15,33 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+            build: npx electron-builder --win --publish never
+            app: dist/win-unpacked/Kadhai.exe
+            files: |
+              desktop/dist/*.exe
+          - os: macos-latest
+            name: macos
+            build: npx electron-builder --mac --publish never
+            app: dist/mac-arm64/Kadhai Beta.app/Contents/MacOS/Kadhai
+            files: |
+              desktop/dist/*.dmg
+              desktop/dist/*.zip
+          - os: ubuntu-latest
+            name: linux
+            build: npx electron-builder --linux --publish never
+            app: dist/linux-unpacked/kadhai
+            wrapper: xvfb-run -a
+            files: |
+              desktop/dist/*.AppImage
+              desktop/dist/*.deb
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     permissions:
       contents: write
     steps:
@@ -22,20 +49,28 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      # The app's own dependency (express) is packed into the installer from node_modules.
+      # The app's own dependencies are packed into the package from node_modules: express, and
+      # node-pty for the real terminal (prebuilt on Windows and macOS, compiled here on Linux).
       - run: npm ci --omit=dev
+      # node-pty's macOS helper must be executable, or every shell fails to start.
+      - if: runner.os == 'macOS'
+        run: chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper
       - run: npm ci
         working-directory: desktop
-      - run: npx electron-builder --win --publish never
+      - run: ${{ matrix.build }}
         working-directory: desktop
+      - name: Start the built app and check it
+        working-directory: desktop
+        shell: bash
+        run: node smoke.cjs "${{ matrix.app }}" ${{ matrix.wrapper }}
       - uses: actions/upload-artifact@v7
         with:
-          name: kadhai-windows-installer
-          path: desktop/dist/*.exe
+          name: kadhai-${{ matrix.name }}
+          path: ${{ matrix.files }}
           if-no-files-found: error
       - name: Attach to the release
         if: github.event_name == 'release'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" desktop/dist/*.exe --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" ${{ matrix.name == 'windows' && 'desktop/dist/*.exe' || matrix.name == 'macos' && 'desktop/dist/*.dmg desktop/dist/*.zip' || 'desktop/dist/*.AppImage desktop/dist/*.deb' }} --clobber

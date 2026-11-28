@@ -41,6 +41,8 @@ function commands() {
     { label: 'View: Keys and models', run: click('keys-btn') },
     { label: 'View: Providers', run: click('route-pill') },
     { label: 'View: About', run: click('about-btn') },
+    { label: 'View: Settings', run: click('settings-btn') },
+    { label: 'Settings: Check for updates', run: () => { $('#settings-btn')?.click(); $('#set-updates')?.scrollIntoView({ block: 'start' }); } },
     { label: 'Layout: Lock or unlock the windows', run: click('layout-btn') },
     { label: 'Folder: Open a different folder', run: click('folder-btn') },
     { label: 'Flame: Low (saves tokens)', run: () => setFlame('low') },

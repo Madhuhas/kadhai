@@ -697,6 +697,8 @@ test('a connection whose sign-in was not finished is not started again by itself
 
   // "Sign in" starts it: the user asked.
   await next.restart('canvaish');
+  // The child writes its mark as it starts; on a busy machine that can land just after restart returns.
+  for (let i = 0; i < 30 && (await fs.readFile(started, 'utf8')) !== 'xx'; i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(await fs.readFile(started, 'utf8'), 'xx');
 
   // A server that comes up clears the mark.
