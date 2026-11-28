@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * "Is there a newer Kadhai?" - asked of GitHub's public releases list, only when the dashboard
- * asks (the Settings window, or its once-a-day check the user can switch off). Nothing is
+ * "Is there a newer Kadhai?" - asked of GitHub's public releases list, only when the user asks
+ * (Check now in the Settings window, or the once-a-day check, which is off until they switch it on). Nothing is
  * downloaded or installed here: the answer names the newest release, the file that fits this
  * computer, and how this copy is updated (installer, git pull, or a fresh download). Outward
  * only, like every other look-up: nothing calls in, and no key or folder name is sent.

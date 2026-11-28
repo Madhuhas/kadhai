@@ -6,6 +6,7 @@
   "private": true,
   "main": "main.cjs",
   "author": "Kotini Sai Madhuhas",
+  "homepage": "https://github.com/Madhuhas/kadhai",
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "start": "node start.cjs",

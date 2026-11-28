@@ -4,8 +4,9 @@ import { api } from './api.js';
 /**
  * Updates, in the Settings window: which version this is, whether GitHub has a newer one, and how
  * this copy is updated. The server asks GitHub (GET /api/workspace/updates); nothing is downloaded
- * or installed by Kadhai. The once-a-day check can be switched off; the taskbar's settings button
- * shows "new" while a newer version is waiting.
+ * or installed by Kadhai. Nothing is asked unless the user presses Check now or switches the
+ * once-a-day check on (off by default: Kadhai contacts nothing the user did not ask for, which the
+ * code signing policy promises). The taskbar's settings button shows "new" while one is waiting.
  */
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -85,7 +86,7 @@ export async function showUpdates() {
 
 /** The once-a-day check (unless switched off): quietly, and a note only once per new version. */
 export async function autoCheck() {
-  if (prefs.get('updateAuto', 'on') === 'off') return;
+  if (prefs.get('updateAuto') !== 'on') return;
   if (Date.now() - Number(prefs.get('updateChecked', '0')) < DAY) return;
   const r = await run(false);
   if (r?.newer && prefs.get('updateSeen') !== r.latest) {
@@ -96,9 +97,9 @@ export async function autoCheck() {
 
 export function initUpdates() {
   const auto = $('#update-auto');
-  auto.value = prefs.get('updateAuto', 'on');
+  auto.value = prefs.get('updateAuto') === 'on' ? 'on' : 'off';
   auto.onchange = () => {
-    prefs.set('updateAuto', auto.value === 'off' ? 'off' : null);
+    prefs.set('updateAuto', auto.value === 'on' ? 'on' : null);
     if (auto.value === 'on') autoCheck().catch(() => {});
   };
   // A newer version found earlier (today) and not installed yet: keep the "new" mark.

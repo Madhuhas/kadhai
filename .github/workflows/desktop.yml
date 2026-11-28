@@ -28,7 +28,7 @@ jobs:
           - os: macos-latest
             name: macos
             build: npx electron-builder --mac --publish never
-            app: dist/mac-arm64/Kadhai Beta.app/Contents/MacOS/Kadhai
+            app: dist/mac-arm64/Kadhai.app/Contents/MacOS/Kadhai
             files: |
               desktop/dist/*.dmg
               desktop/dist/*.zip
@@ -63,6 +63,20 @@ jobs:
         working-directory: desktop
         shell: bash
         run: node smoke.cjs "${{ matrix.app }}" ${{ matrix.wrapper }}
+      # Linux: also the two files people download - the .deb installed the usual way, and the AppImage.
+      - name: Install the .deb and check it
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          node smoke.cjs "/opt/Kadhai Beta/kadhai" xvfb-run -a
+      - name: Start the AppImage and check it
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        run: |
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          chmod +x dist/*.AppImage
+          node smoke.cjs "$(ls dist/*.AppImage)" xvfb-run -a
       - uses: actions/upload-artifact@v7
         with:
           name: kadhai-${{ matrix.name }}
