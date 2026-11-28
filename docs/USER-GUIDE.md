@@ -94,8 +94,8 @@ The desktop app is the same Kadhai in a window of its own, with an icon and an i
 | Windows | `Kadhai-Beta-Setup-<version>.exe` | Run it, then open **Kadhai Beta** from the Start menu. The installer is not signed yet, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*. |
 | Mac with Apple silicon (M1 and later), macOS 13 or newer | `Kadhai-Beta-<version>-mac-arm64.dmg` | Open it and drag **Kadhai** into Applications. |
 | Mac with an Intel processor, macOS 13 or newer | `Kadhai-Beta-<version>-mac-x64.dmg` | The same. |
-| Linux (Ubuntu, Debian, Mint) | `Kadhai-Beta-<version>-linux-x64.deb` | `sudo apt install ./Kadhai-Beta-<version>-linux-x64.deb`, then open **Kadhai Beta** from your apps. |
-| Linux (any other) | `Kadhai-Beta-<version>-linux-x64.AppImage` | `chmod +x` the file and run it. |
+| Linux (Ubuntu, Debian, Mint) | `Kadhai-Beta-<version>-linux-amd64.deb` | `sudo apt install ./Kadhai-Beta-<version>-linux-amd64.deb`, then open **Kadhai Beta** from your apps. |
+| Linux (any other) | `Kadhai-Beta-<version>-linux-x86_64.AppImage` | `chmod +x` the file and run it. |
 
 **The first start on a Mac.** The app is not notarized by Apple yet, so macOS refuses to open it the first time ("cannot be opened" or "is damaged"). Either right-click **Kadhai** in Applications, choose **Open** and confirm, or run this once in Terminal:
 

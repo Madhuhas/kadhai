@@ -31,7 +31,7 @@ It runs entirely on **free AI model tiers** (Gemini, Groq, Cerebras and seven mo
 
 - **Windows:** run `Kadhai-Beta-Setup-<version>.exe`. It is not code-signed yet, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*.
 - **macOS:** open the `.dmg` for your Mac (`arm64` for Apple silicon, `x64` for Intel) and drag Kadhai into Applications. It is not notarized yet: the first time, right-click it and choose **Open**.
-- **Linux:** `sudo apt install ./Kadhai-Beta-<version>-linux-x64.deb` on Ubuntu or Debian, or run the `.AppImage` anywhere else.
+- **Linux:** `sudo apt install ./Kadhai-Beta-<version>-linux-amd64.deb` on Ubuntu or Debian, or run the `.AppImage` anywhere else.
 
 **On any system**, you need [Node.js](https://nodejs.org) 20 or newer and [Git](https://git-scm.com) (Git also powers View changes and Undo):
 

@@ -15,8 +15,8 @@ const ASSETS = [
   { name: 'Kadhai-Beta-Setup-1.0.0-beta.4.exe', browser_download_url: 'https://github.com/Madhuhas/kadhai/releases/download/v1.0.0-beta.4/a.exe', size: 1 },
   { name: 'Kadhai-Beta-1.0.0-beta.4-mac-arm64.dmg', browser_download_url: 'https://github.com/Madhuhas/kadhai/releases/download/v1.0.0-beta.4/b.dmg' },
   { name: 'Kadhai-Beta-1.0.0-beta.4-mac-x64.dmg', browser_download_url: 'https://github.com/Madhuhas/kadhai/releases/download/v1.0.0-beta.4/c.dmg' },
-  { name: 'Kadhai-Beta-1.0.0-beta.4-linux-x64.AppImage', browser_download_url: 'https://github.com/Madhuhas/kadhai/releases/download/v1.0.0-beta.4/d.AppImage' },
-  { name: 'Kadhai-Beta-1.0.0-beta.4-linux-x64.deb', browser_download_url: 'https://github.com/Madhuhas/kadhai/releases/download/v1.0.0-beta.4/e.deb' },
+  { name: 'Kadhai-Beta-1.0.0-beta.4-linux-x86_64.AppImage', browser_download_url: 'https://github.com/Madhuhas/kadhai/releases/download/v1.0.0-beta.4/d.AppImage' },
+  { name: 'Kadhai-Beta-1.0.0-beta.4-linux-amd64.deb', browser_download_url: 'https://github.com/Madhuhas/kadhai/releases/download/v1.0.0-beta.4/e.deb' },
 ];
 
 const releases = (list) => async () => ({ ok: true, status: 200, json: async () => list });
