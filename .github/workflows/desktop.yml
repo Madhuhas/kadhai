@@ -81,7 +81,7 @@ jobs:
         working-directory: desktop
         run: |
           sudo apt-get install -y ./dist/*.deb
-          app="$(dpkg -L kadhai-desktop | grep -E "^/opt/.*/kadhai$" | head -1)"
+          app="$(dpkg -L kadhai-desktop | grep -E "^/opt/[^/]+/kadhai$" | head -1)"
           ls -l "$(dirname "$app")/chrome-sandbox"
           node smoke.cjs "$app" xvfb-run -a
       - name: Start the AppImage and check it

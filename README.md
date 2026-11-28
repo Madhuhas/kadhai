@@ -27,7 +27,11 @@ It runs entirely on **free AI model tiers** (Gemini, Groq, Cerebras and seven mo
 
 ## Quick start
 
-**On Windows, the easiest way** is the desktop app (beta): download `Kadhai-Beta-Setup` from the [releases page](https://github.com/Madhuhas/kadhai/releases) and run it. No Node.js needed. The installer is not code-signed yet, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*.
+**The easiest way** is the desktop app (beta), for Windows, macOS and Linux: download it from the [releases page](https://github.com/Madhuhas/kadhai/releases). No Node.js needed.
+
+- **Windows:** run `Kadhai-Beta-Setup-<version>.exe`. It is not code-signed yet, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*.
+- **macOS:** open the `.dmg` for your Mac (`arm64` for Apple silicon, `x64` for Intel) and drag Kadhai into Applications. It is not notarized yet: the first time, right-click it and choose **Open**.
+- **Linux:** `sudo apt install ./Kadhai-Beta-<version>-linux-x64.deb` on Ubuntu or Debian, or run the `.AppImage` anywhere else.
 
 **On any system**, you need [Node.js](https://nodejs.org) 20 or newer and [Git](https://git-scm.com) (Git also powers View changes and Undo):
 
@@ -68,7 +72,7 @@ If the dashboard already has that folder open, `kadhai` joins it: one crew, seen
 | [Code signing policy](docs/CODE-SIGNING.md) | Everyone: how the Windows installer is built and signed, and who approves each release |
 | [Security](SECURITY.md) | Everyone: how to report a security problem privately, and what counts as one |
 | [Contributing](CONTRIBUTING.md) | Contributors: ways to help, talking first, what a change must keep, setup, testing, pull requests, the contributor agreement |
-| [desktop/](desktop/README.md) | The desktop app (beta): Kadhai in its own window, and how to build the installer |
+| [desktop/](desktop/README.md) | The desktop app (beta): Kadhai in its own window on Windows, macOS and Linux, and how to build the packages |
 
 ## How it works, in one picture
 

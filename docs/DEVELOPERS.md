@@ -98,6 +98,7 @@ src/core/
   stateStore.js              chat, runs and usage saved across restarts
   connectors/catalog.js      the connection catalog
   connectors/google.js       Google sign-in and tools; the Toolbox that merges all tools
+  updates.js                 "is there a newer Kadhai?": GitHub releases, asked only when the user asks
   util.js                    log (stderr), sleep, clip, killTree, escapeHtml
 src/protocols/               JSON-RPC peer, MCP server and client, ACP agent
 src/http/
@@ -115,11 +116,13 @@ public/
   js/util.js                 h(), escapeHtml, mdLite, toast, prefs
   js/kitchen.js             the kitchen: the kadhai and the crew's stations
   js/ascii.js / ascii3d.js   faces, spinner, banner, the About pot; the 3D text renderer
+  js/settings.js / updates.js  the settings window (look, crew, updates, shortcuts) and the update check
   js/<panel>.js              one module per part of the screen
 skills/                      built-in skills (markdown)
 test/                        node:test suites and fixtures
 docs/                        this guide and the user guide
-desktop/                     the desktop app (Electron, its own package.json): main.cjs starts server.js in a window
+desktop/                     the desktop app (Electron, its own package.json): main.cjs starts server.js in a window;
+                             Windows, macOS and Linux packages; smoke.cjs starts a built package and checks it
 ```
 
 ## 4. Architecture
