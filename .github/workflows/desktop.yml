@@ -36,7 +36,6 @@ jobs:
             name: linux
             build: npx electron-builder --linux --publish never
             app: dist/linux-unpacked/kadhai
-            wrapper: xvfb-run -a
             files: |
               desktop/dist/*.AppImage
               desktop/dist/*.deb
@@ -60,21 +59,37 @@ jobs:
       - run: ${{ matrix.build }}
         working-directory: desktop
       - name: Start the built app and check it
+        if: runner.os != 'Linux'
         working-directory: desktop
         shell: bash
-        run: node smoke.cjs "${{ matrix.app }}" ${{ matrix.wrapper }}
-      # Linux: also the two files people download - the .deb installed the usual way, and the AppImage.
+        run: node smoke.cjs "${{ matrix.app }}"
+      # macOS: the Intel build too (through Rosetta, where the runner has it), and both signatures.
+      - name: Start the Intel Mac build and check it
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        working-directory: desktop
+        run: |
+          codesign --verify --deep --strict dist/mac-arm64/Kadhai.app && echo "arm64 signature ok"
+          codesign --verify --deep --strict dist/mac/Kadhai.app && echo "x64 signature ok"
+          node smoke.cjs dist/mac/Kadhai.app/Contents/MacOS/Kadhai
+      # Linux: the two files people download. Ubuntu 24.04 and later (this runner too) refuse an app's
+      # own sandbox unless it is installed: the .deb sets up Electron's sandbox helper when it is
+      # installed, so it is checked exactly as a user would run it. The AppImage cannot, so it is
+      # checked as it runs on Fedora, Debian and older Ubuntu (the guide sends 24.04 users to the .deb).
       - name: Install the .deb and check it
         if: runner.os == 'Linux'
         working-directory: desktop
         run: |
           sudo apt-get install -y ./dist/*.deb
-          node smoke.cjs "/opt/Kadhai Beta/kadhai" xvfb-run -a
+          app="$(dpkg -L kadhai-desktop | grep -E "^/opt/.*/kadhai$" | head -1)"
+          ls -l "$(dirname "$app")/chrome-sandbox"
+          node smoke.cjs "$app" xvfb-run -a
       - name: Start the AppImage and check it
         if: runner.os == 'Linux'
         working-directory: desktop
         run: |
-          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2
           chmod +x dist/*.AppImage
           node smoke.cjs "$(ls dist/*.AppImage)" xvfb-run -a
       - uses: actions/upload-artifact@v7
