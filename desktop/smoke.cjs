@@ -50,8 +50,10 @@ function stop() {
     console.log(`ok   ${name}${detail ? `: ${detail}` : ''}`);
   };
   try {
+    // SMOKE_WAIT: seconds to wait for the server (an Intel build under Rosetta starts slowly the first time).
+    const wait = Number(process.env.SMOKE_WAIT) || 90;
     let about = null;
-    for (let i = 0; i < 180 && exited === null; i++) {
+    for (const end = Date.now() + wait * 1000; Date.now() < end && exited === null; ) {
       try {
         about = await get('/api/about');
         break;
@@ -59,7 +61,7 @@ function stop() {
         await sleep(500);
       }
     }
-    if (!about) throw new Error(exited !== null ? `the app exited (${exited}) before its server answered` : 'the server did not answer in 90 s');
+    if (!about) throw new Error(exited !== null ? `the app exited (${exited}) before its server answered` : `the server did not answer in ${wait} s`);
     ok('server answers', `Kadhai ${about.version} on ${about.system}`);
     if (!about.desktop) throw new Error('the server does not know it runs in the desktop app');
     ok('started by the desktop app', `data in ${about.data}`);

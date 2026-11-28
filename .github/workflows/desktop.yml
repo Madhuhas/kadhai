@@ -68,6 +68,8 @@ jobs:
         if: runner.os == 'macOS'
         continue-on-error: true
         working-directory: desktop
+        env:
+          SMOKE_WAIT: 240
         run: |
           codesign --verify --deep --strict dist/mac-arm64/Kadhai.app && echo "arm64 signature ok"
           codesign --verify --deep --strict dist/mac/Kadhai.app && echo "x64 signature ok"

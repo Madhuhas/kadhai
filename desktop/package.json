@@ -19,6 +19,10 @@
     "electron": "44.9.3",
     "electron-builder": "26.17.0"
   },
+  "overrides": {
+    "minimatch@^9.0.0": "11.0.9",
+    "minimatch@^10.0.0": "11.0.9"
+  },
   "build": {
     "appId": "app.kadhai.desktop",
     "productName": "Kadhai Beta",
