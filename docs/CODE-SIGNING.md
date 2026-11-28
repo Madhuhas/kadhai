@@ -4,7 +4,7 @@ This page says how the Windows installer of Kadhai is signed, who may change the
 
 ## Status
 
-Kadhai has applied to the SignPath Foundation for free code signing. Until that is in place, the installers on the [releases page](https://github.com/Madhuhas/kadhai/releases) are **not signed**, and Windows SmartScreen may show "Windows protected your PC" (choose *More info*, then *Run anyway*). Versions up to and including 1.0.0 beta 2 are unsigned. This page will say from which version on the installers are signed.
+Kadhai has applied to the SignPath Foundation for free code signing. Until that is in place, the installers on the [releases page](https://github.com/Madhuhas/kadhai/releases) are **not signed**, and Windows SmartScreen may show "Windows protected your PC" (choose *More info*, then *Run anyway*). Every version so far, up to and including 1.0.0 beta 4, is unsigned. This page will say from which version on the installers are signed.
 
 Signed releases: Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
@@ -16,6 +16,8 @@ Only files built from this repository's own source code:
 - the Kadhai program inside it.
 
 Each one is built by the [Desktop build](../.github/workflows/desktop.yml) workflow on GitHub Actions, from the tagged commit of the release, never on a personal computer. Every signed file carries the product name Kadhai and the release's version. Libraries made by other projects (Electron, Express and what they use) are not signed by Kadhai.
+
+The macOS and Linux packages are built by the same workflow from the same commit, but this policy does not cover them: the Mac apps carry only an ad-hoc signature (not from Apple, not notarized), and the Linux packages are not signed.
 
 ## Team roles
 

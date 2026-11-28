@@ -81,7 +81,7 @@ Pull requests for features that were not agreed on may be closed, however good t
 These are product requirements, not preferences. A change that breaks one will not be merged, so check yours against them early. The [developer guide](docs/DEVELOPERS.md) explains each one and the reasons behind it.
 
 - **Free to run, light to run.** Kadhai must work fully with free API keys only, on an ordinary laptop with no graphics card. Paid keys and subscriptions are optional extras, labelled as paid. No model runs inside Kadhai itself.
-- **One dependency.** `express` is the only package the app needs. A new dependency needs a very strong reason and the maintainer's agreement first. (The desktop app in `desktop/` keeps its own, separate packages.)
+- **One dependency.** `express` is the only package the app needs. `node-pty` is optional (it gives the terminal a real shell), and Kadhai must keep working fully without it. A new dependency needs a very strong reason and the maintainer's agreement first. (The desktop app in `desktop/` keeps its own, separate packages.)
 - **No build step and no framework.** The dashboard in `public/` is hand-written JavaScript modules, served as they are. Nothing is loaded from another site: no web fonts, no CDNs.
 - **Local only.** The server listens only on this computer and refuses other machines and other websites. Nothing calls in from outside.
 - **Safety rules hold.** Every file the crew touches goes through `Workspace`, every command through `Runner`, every write holds its file's lock, a failed edit writes nothing, keys never leave the server, and secrets are encrypted before they reach the disk.
@@ -104,7 +104,7 @@ These are product requirements, not preferences. A change that breaks one will n
 git clone https://github.com/<your-name>/kadhai.git
 cd kadhai
 
-# 2. Install the one dependency
+# 2. Install express (and node-pty for the real terminal, where it can)
 npm install
 
 # 3. Try it with simulated models: no key, no account
