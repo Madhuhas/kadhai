@@ -151,6 +151,37 @@ test('dispatcher: a route that fails the same way again rests longer each time, 
   assert.equal(rest(), 15, 'and the next failure starts over');
 });
 
+test('dispatcher: an empty answer gets one more try on the same route before it is passed over', async () => {
+  const seen = [];
+  let empties = 0;
+  const make = (providers) =>
+    new Dispatcher({
+      config: { limits: { maxRateWaitMs: 50, maxOutputTokens: 100, requestTimeoutMs: 1000 }, providers },
+      completion: async (route) => {
+        seen.push(route.id);
+        if (empties > 0) {
+          empties -= 1;
+          throw new ProviderError('NVIDIA NIM returned an empty answer', { kind: 'empty' });
+        }
+        return okResult('hello');
+      },
+    });
+  // One provider, one empty answer (seen on a real run): the run is not lost.
+  empties = 1;
+  const one = make([{ id: 'nvidia', label: 'NVIDIA', baseUrl: 'x', keys: ['k'], models: ['m'] }]);
+  assert.equal((await one.chat({ messages: [] })).text, 'hello');
+  assert.deepEqual(seen, ['nvidia/m', 'nvidia/m']);
+  // Empty twice: passed over for this request - the next provider answers.
+  seen.length = 0;
+  empties = 2;
+  const two = make([
+    { id: 'nvidia', label: 'NVIDIA', baseUrl: 'x', keys: ['k'], models: ['m'] },
+    { id: 'groq', label: 'Groq', baseUrl: 'x', keys: ['k'], models: ['q'] },
+  ]);
+  assert.equal((await two.chat({ messages: [] })).text, 'hello');
+  assert.deepEqual(seen, ['nvidia/m', 'nvidia/m', 'groq/q']);
+});
+
 test('parser: file blocks, requests, truncation and JSON extraction', () => {
   const parsed = parseWorkerOutput(
     'ok\n<<<FILE src/a.js>>>\nconst a = 1;\n<<<END>>>\n<<<FILE b.md>>>\n```md\n# hi\n```\n<<<END>>>\n<<<READ c.txt>>>\n<<<DELETE old.js>>>\nSUMMARY: did it',

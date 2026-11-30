@@ -873,3 +873,110 @@ test('parser: an opener with one closing bracket, glued to the prose before it (
   assert.deepEqual(parseWorkerOutput('<<<FILE a.js>\nhalf a fi', ['a.js'], { complete: false }).files, []);
   assert.deepEqual(parseWorkerOutput('<<<FILE a.js> follows below\nx\n<<<END>>>', ['a.js'], { complete: true }).files, []);
 });
+
+test('a plan cut off at the output limit: the Chef is told why, and a second cut is an honest failure, never half a JSON shown as the answer', async (t) => {
+  // Seen with Nemotron on low flame: its thinking used most of the output and the plan stopped mid-sentence.
+  const half = '{"objective": "Add --chars and --help flags to wc.js", "reply": "", "ask": [], "need_files": [], "subtasks": [{"title": "Add flags", "instructions": "Edit wc.js only. Support optional flags anywhere before/after';
+  const cut = (text) => ({ text, reasoning: '', finishReason: 'length', usage: { promptTokens: 10, completionTokens: 4096 } });
+  const run = async (answers) => {
+    const asked = [];
+    const dir = await tmpDir('cut-plan');
+    const engine = await createEngine({
+      workspaceDir: path.join(dir, 'ws'),
+      agentsFile: path.join(dir, 'agents.json'),
+      providers: [{ id: 'fake', label: 'Fake', baseUrl: 'x', keys: ['k'], models: ['m'] }],
+      mcp: false,
+      limits: { execMode: 'off' },
+      completion: async (route, req, { role }) => {
+        if (role === 'manager') {
+          asked.push(req.messages[1].content);
+          return answers[asked.length - 1];
+        }
+        if (role === 'reviewer') return reply(JSON.stringify({ verdict: 'approve', issues: [], summary: 'ok' }));
+        return reply('<<<FILE wc.js>>>\nconsole.log(1);\n<<<END>>>\nSUMMARY: done');
+      },
+    });
+    t.after(() => engine.close());
+    return { result: await engine.orchestrator.start('add flags to wc.js').done, asked };
+  };
+
+  const plan = reply(JSON.stringify({ objective: 'flags', subtasks: [{ title: 'Add flags', instructions: 'edit wc.js', files: ['wc.js'] }] }));
+  const once = await run([cut(half), plan]);
+  assert.match(once.asked[1], /cut off at the output limit/, 'told why, not just "not valid JSON"');
+  assert.equal(once.result.ok, true);
+
+  const twice = await run([cut(half), cut(half)]);
+  assert.equal(twice.asked.length, 2);
+  assert.equal(twice.result.ok, false);
+  assert.match(twice.result.reply, /plan could not be read twice \(cut off at the model's output limit\)/);
+  assert.doesNotMatch(twice.result.reply, /"subtasks"/, 'never the half JSON as the answer');
+});
+
+test('an empty plan is never "Nothing to do": single quotes, or steps only described in "objective", get one retry, then an honest failure (seen with Nemotron)', async (t) => {
+  // Its answers, shortened: a plan in single quotes, and one that only described its steps.
+  const singleQuoted = "{'objective': 'tip page', 'subtasks': [{'title': 'Page', 'instructions': 'write it', 'files': ['index.html']}]}";
+  const described = JSON.stringify({ objective: 'Add type validation to utils.js, extend tests, and create CHANGELOG.md. Split into two ordered subtasks: (1) edit utils.js and utils.test.js together, (2) create CHANGELOG.md.' });
+  const good = reply(JSON.stringify({ objective: 'x', subtasks: [{ title: 'Write it', instructions: 'write it', files: ['a.txt'] }] }));
+  const run = async (answers) => {
+    const asked = [];
+    const dir = await tmpDir('empty-plan');
+    const engine = await createEngine({
+      workspaceDir: path.join(dir, 'ws'),
+      agentsFile: path.join(dir, 'agents.json'),
+      providers: [{ id: 'fake', label: 'Fake', baseUrl: 'x', keys: ['k'], models: ['m'] }],
+      mcp: false,
+      limits: { execMode: 'off' },
+      completion: async (route, req, { role }) => {
+        if (role === 'manager') {
+          asked.push(req.messages[1].content);
+          return answers[asked.length - 1];
+        }
+        if (role === 'reviewer') return reply(JSON.stringify({ verdict: 'approve', issues: [], summary: 'ok' }));
+        return reply('<<<FILE a.txt>>>\nhi\n<<<END>>>\nSUMMARY: done');
+      },
+    });
+    t.after(() => engine.close());
+    return { result: await engine.orchestrator.start('do the work').done, asked };
+  };
+  const quoted = await run([reply(singleQuoted), good]);
+  assert.match(quoted.asked[1], /single quotes were used/);
+  assert.equal(quoted.result.ok, true);
+  const told = await run([reply(described), good]);
+  assert.match(told.asked[1], /held no sub-tasks and no reply/);
+  assert.equal(told.result.ok, true);
+  const twice = await run([reply(described), reply(described)]);
+  assert.equal(twice.result.ok, false);
+  assert.match(twice.result.reply, /could not be read twice \(it held no steps and no answer\)/);
+  assert.doesNotMatch(twice.result.reply, /Nothing to do/);
+});
+
+test('the one fix-up retry also comes after the Chef first asked to read files (seen with Nemotron: read, then single quotes)', async (t) => {
+  const answers = [
+    reply(JSON.stringify({ objective: 'read first', reply: '', need_files: ['a.txt'], subtasks: [] })),
+    reply("{'objective': 'x', 'subtasks': [{'title': 'Edit a', 'instructions': 'edit it', 'files': ['a.txt']}]}"),
+    reply(JSON.stringify({ objective: 'x', subtasks: [{ title: 'Edit a', instructions: 'edit it', files: ['a.txt'] }] })),
+  ];
+  const asked = [];
+  const dir = await tmpDir('fixup-after-read');
+  const engine = await createEngine({
+    workspaceDir: path.join(dir, 'ws'),
+    agentsFile: path.join(dir, 'agents.json'),
+    providers: [{ id: 'fake', label: 'Fake', baseUrl: 'x', keys: ['k'], models: ['m'] }],
+    mcp: false,
+    limits: { execMode: 'off' },
+    completion: async (route, req, { role }) => {
+      if (role === 'manager') {
+        asked.push(req.messages[1].content);
+        return answers[asked.length - 1];
+      }
+      if (role === 'reviewer') return reply(JSON.stringify({ verdict: 'approve', issues: [], summary: 'ok' }));
+      return reply('<<<FILE a.txt>>>\nnew\n<<<END>>>\nSUMMARY: edited');
+    },
+  });
+  t.after(() => engine.close());
+  await engine.workspace.writeFile('a.txt', 'old\n', { owner: 'test' });
+  const result = await engine.orchestrator.start('edit a.txt').done;
+  assert.equal(asked.length, 3);
+  assert.match(asked[2], /single quotes were used/);
+  assert.equal(result.ok, true);
+});

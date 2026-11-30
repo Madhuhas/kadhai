@@ -209,9 +209,17 @@ export class Dispatcher {
         // A route that kept the whole crew waiting should not do so again on the next call.
         route.cooldownUntil = Date.now() + backoff(route, COOLDOWN.timeout, COOLDOWN.timeoutMax);
         break;
+      case 'empty':
+        // An empty answer is usually a one-off: the same route gets one more try for this request before
+        // it is passed over (seen: NVIDIA answered empty once mid-run, and a user with one provider lost the run).
+        if (!skipped.emptyOnce?.has(route)) {
+          (skipped.emptyOnce ??= new Set()).add(route);
+          break;
+        }
+        skipped.add(route);
+        break;
       case 'too_large':
       case 'bad_request':
-      case 'empty':
         // The route is healthy, it just cannot serve *this* request.
         skipped.add(route);
         break;
