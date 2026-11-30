@@ -102,7 +102,7 @@ ${
     : ''
 }`;
 
-export function managerUser({ memory, files, request, attached = [], extra = [], nudge = '', pinned = [], lessons = [], history = '' }) {
+export function managerUser({ memory, files, request, attached = [], named = [], extra = [], nudge = '', pinned = [], lessons = [], history = '' }) {
   return [
     `## memory.md\n${memory}`,
     `## Workspace files\n${fileList(files)}`,
@@ -110,6 +110,7 @@ export function managerUser({ memory, files, request, attached = [], extra = [],
     // Looked up because the Chef asked: the record of past runs, newest first.
     history ? `## From the journal of past runs\n${history}` : '',
     attached.length ? `## Files the user attached to this request (already saved in the workspace)\n${attached.map(fileBlock).join('\n\n')}` : '',
+    named.length ? `## Files the request names (already read for you - no need to ask for them)\n${named.map((f) => `### ${f.path}${f.truncated ? ' (only the start)' : ''}\n\`\`\`\n${f.content}\n\`\`\``).join('\n\n')}` : '',
     extra.length ? `## Files you asked to read\n${extra.map(fileBlock).join('\n\n')}` : '',
     nudge ? `## Correction\n${nudge}` : '',
     // A flow gave this task connections of its own. The Chef must know, or it plans as if they were not there.

@@ -392,6 +392,9 @@ export class Orchestrator {
     // One fix-up per plan for an answer that could not be read, whichever answer it is: a real Chef asked to
     // read files first (fine), then sent its plan in single quotes - and the run ended without that one chance.
     let fixedUp = false;
+    // The files the request names, shown up front: a Chef asked to read them first in six of ten benchmark
+    // tasks - one whole call that only said "need_files". Matched in code (no model call), within referChars.
+    const named = await this.#referred({ title: '', instructions: run.request, files: attached.map((f) => f.path) });
     const hasJournal = Boolean(this.journal?.enabled && this.journal.size);
     for (let attempt = 0; ; attempt++) {
       const out = await this.crew.call('general-manager', {
@@ -403,6 +406,7 @@ export class Orchestrator {
             files: await this.#fileList(),
             request: run.request,
             attached,
+            named,
             extra,
             nudge,
             lessons: this.journal?.lessonsFor('general-manager') ?? [],

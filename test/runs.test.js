@@ -332,3 +332,24 @@ test('circuit breaker: a narrowed cook that sends its whole file and also asks f
   assert.equal((await engine.workspace.readFile('README.md')).content, '# Title\n```js\nx()\n```\n');
   assert.doesNotMatch(result.reply, /stopped early/);
 });
+
+test('the files a request names are in the Chef first prompt, so it plans without a round of reading (one call fewer)', async (t) => {
+  const asked = [];
+  const completion = async (route, req, { role }) => {
+    if (role === 'manager') {
+      asked.push(req.messages[1].content);
+      return plan([{ title: 'Add flags', instructions: 'edit wc.js', files: ['wc.js'] }]);
+    }
+    if (role === 'reviewer') return approve;
+    return reply('<<<FILE wc.js>>>\nconsole.log(2);\n<<<END>>>\nSUMMARY: done');
+  };
+  const { engine } = await engineWith(completion);
+  t.after(() => engine.close());
+  await engine.workspace.writeFile('wc.js', 'console.log(1);\n', { owner: 'test' });
+  await engine.workspace.writeFile('other.js', 'nothing to see\n', { owner: 'test' });
+  const result = await engine.orchestrator.start('Add a --chars flag to wc.js').done;
+  assert.equal(result.ok, true);
+  assert.equal(asked.length, 1, 'planned in one call');
+  assert.match(asked[0], /## Files the request names[^\n]*\n### wc\.js\n```\nconsole\.log\(1\);/);
+  assert.doesNotMatch(asked[0], /### other\.js/, 'only what the request names');
+});
