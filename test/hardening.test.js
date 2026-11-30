@@ -681,7 +681,10 @@ test('a connection whose sign-in was not finished is not started again by itself
 
   const hub = new McpHub({ configPath, bus: new EventBus(), version: 'test' });
   t.after(() => hub.close());
-  await hub.add({ name: 'canvaish', command: [process.execPath, asker], startupTimeoutMs: 1500 });
+  // The sign-in address must reach stderr before the time is up: a busy Windows runner took over
+  // 1.5 s just to start Node, and the test failed (still far below the 90 s default, so this is
+  // still the "asked to sign in" path, not the "waited long for a sign-in" one).
+  await hub.add({ name: 'canvaish', command: [process.execPath, asker], startupTimeoutMs: 5000 });
   assert.equal(hub.status()[0].status, 'signin');
   assert.match(hub.status()[0].error, /sign-in was not finished/);
   assert.equal(JSON.parse(await fs.readFile(configPath, 'utf8')).mcpServers.canvaish.needsSignIn, true, 'remembered');
