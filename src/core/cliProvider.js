@@ -27,7 +27,10 @@ import { estimateTokens, killTree } from './util.js';
  *   checked    how far each was verified, as in the connector catalog:
  *              'docs' = flags taken from the vendor's CLI reference, not yet
  *              run from Kadhai (none of the three was installed when written).
+ *              'used' = real tasks done through Kadhai with it, signed in to a plan.
  */
+/** Claude Code's prompt size: its input is split three ways once its prompt cache is in use. */
+export const claudeInput = (u) => (Number.isFinite(u?.input_tokens) ? u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) : null);
 export const CLI_AGENTS = {
   'claude-code': {
     label: 'Claude Code',
@@ -40,7 +43,8 @@ export const CLI_AGENTS = {
       url: 'https://code.claude.com/docs/en/legal-and-compliance',
     },
     input: 'split',
-    checked: 'docs',
+    // 2026-11-30, Claude Code 2.1.325: tasks on low flame through a copy of Kadhai, every agent on it.
+    checked: 'used',
     // Print mode, our prompt instead of its own, no built-in or MCP tools, one turn, nothing saved.
     args: ({ systemFile, model }) => [
       '-p',
@@ -52,12 +56,13 @@ export const CLI_AGENTS = {
       '--output-format', 'json',
       ...(model ? ['--model', model] : []),
     ],
-    // { result, is_error, usage: { input_tokens, output_tokens } } - read tolerantly, in case the shape moves.
+    // { result, is_error, usage: { input_tokens, cache_*_input_tokens, output_tokens } } - read tolerantly,
+    // in case the shape moves. input_tokens alone is only the uncached part: 2 of a real 771-token prompt.
     read(stdout) {
       try {
         const data = JSON.parse(stdout);
         if (typeof data.result !== 'string') return null;
-        const usage = data.usage && { prompt_tokens: data.usage.input_tokens, completion_tokens: data.usage.output_tokens };
+        const usage = data.usage && { prompt_tokens: claudeInput(data.usage), completion_tokens: data.usage.output_tokens };
         return { text: data.result, failed: data.is_error === true, usage: Number.isFinite(usage?.prompt_tokens) ? usage : null };
       } catch {
         return null;

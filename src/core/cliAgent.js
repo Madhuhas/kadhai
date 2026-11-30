@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ProviderError } from './providers.js';
-import { CLI_AGENTS, CLI_DEFAULT_MODEL, classifyCli, launch } from './cliProvider.js';
+import { CLI_AGENTS, CLI_DEFAULT_MODEL, claudeInput, classifyCli, launch } from './cliProvider.js';
 import { childEnv } from './runner.js';
 import { estimateTokens, killTree } from './util.js';
 
@@ -20,12 +20,15 @@ import { estimateTokens, killTree } from './util.js';
  *   args(ctx)  fixed flags only. The prompt goes on stdin; the system prompt in a temp file.
  *   events(o)  one parsed line of its JSON stream -> [{ kind: 'text' | 'tool' | 'result', ... }]
  *   checked    'docs': taken from the vendor's CLI reference; not yet run from Kadhai.
+ *              'used': real tasks done through Kadhai with it, signed in to a plan.
  */
 export const AGENT_MODES = {
   'claude-code': {
     editsOnly: true,
     input: 'split',
-    checked: 'docs',
+    // 2026-11-30, Claude Code 2.1.325, high flame through a copy of Kadhai: edits only, with commands
+    // ticked (it ran node --test in the copy), and a web look-up (WebSearch used, WebFetch not offered).
+    checked: 'used',
     args: ({ systemFile, model, shell, web, maxTurns }) => [
       '-p',
       '--output-format', 'stream-json',
@@ -59,7 +62,7 @@ export const AGENT_MODES = {
             text: typeof o.result === 'string' ? o.result : '',
             failed: o.is_error === true || (o.subtype && o.subtype !== 'success'),
             why: o.subtype === 'error_max_turns' ? 'it used up its turns' : null,
-            usage: Number.isFinite(u.input_tokens) ? { promptTokens: u.input_tokens + (u.cache_creation_input_tokens ?? 0), completionTokens: u.output_tokens ?? 0 } : null,
+            usage: Number.isFinite(u.input_tokens) ? { promptTokens: claudeInput(u), completionTokens: u.output_tokens ?? 0 } : null,
           },
         ];
       }
