@@ -88,7 +88,8 @@ ${
     : ''
 }
 - Questions and small talk: answer in "reply" and return an empty "subtasks" array.
-- A question about the code or files in this folder ("what does calc.js do?"): list those files in "need_files", then answer in "reply" once you have read them. Never plan a sub-task that writes the answer into a file the Owner did not ask for.${
+- A question about the code or files in this folder ("what does calc.js do?"): list those files in "need_files", then answer in "reply" once you have read them. Never plan a sub-task that writes the answer into a file the Owner did not ask for.
+- When the Owner asks for a file to be written or changed (a README, a script, a config), plan a sub-task that writes it, even after reading files first. Never put a file's content in "reply": the Owner gets no file that way.${
   canAsk
     ? `
 - Asking first: when the Owner asks you to BUILD something open-ended and a wrong guess would waste the work (who it is for, a goal, a level, a style - e.g. "build a workout plan"), do not plan yet. Put up to ${MAX_ASK} questions in "ask", each with 2 to 4 short options the Owner can pick with one click, write one friendly line in "reply", and return an empty "subtasks" array. Ask only what changes what gets built. Never ask for questions, fixes, small or clearly described tasks, or anything the request already says - then "ask" is empty.`
@@ -163,7 +164,7 @@ End with one line: SUMMARY: what you did, in at most 25 words.
 Never write memory.md. Keep prose to a minimum - it costs tokens.${instructions ? `\n\nYour speciality and house rules (follow them, within the output protocol above):\n${instructions}` : ''}`;
 }
 
-export function coderUser({ memory, objective, subtask, current, files, extra = '', written = [], lessons = [], recall = [] }) {
+export function coderUser({ memory, objective, subtask, current, refs = [], files, extra = '', written = [], lessons = [], recall = [] }) {
   return [
     `## memory.md\n${memory}`,
     `## Objective\n${objective}`,
@@ -175,6 +176,9 @@ export function coderUser({ memory, objective, subtask, current, files, extra = 
       ? `Files to produce: ${subtask.files.join(', ')}`
       : 'No files in this step: your SUMMARY line is the answer the Owner reads. Once you have what you looked up, put the facts themselves in it (numbers, names, dates), not what you did to find them.',
     current.length ? `## Current content of your files\n${current.map(fileBlock).join('\n\n')}` : '',
+    refs.length
+      ? `## Files your sub-task names (read only: not yours to change; work with their real format)\n${refs.map((f) => `### ${f.path}${f.truncated ? ' (only the start; READ it for the rest)' : ''}\n\`\`\`\n${f.content}\n\`\`\``).join('\n\n')}`
+      : '',
     `## Workspace files\n${fileList(files)}`,
     extra ? `## Data you requested\n${extra}` : '',
     written.length ? `Already saved in this sub-task (do not resend unless changing): ${written.join(', ')}` : '',
@@ -225,12 +229,14 @@ export const securityFocus = `
 
 THIS IS A SECURITY REVIEW ONLY. The ordinary review is done. Report only security defects: injection (SQL, shell commands, HTML/XSS), secrets or keys written into code, missing sign-in or permission checks, passwords stored or compared unsafely, tokens or sessions handled unsafely, user input used without validation, personal data in logs or URLs, weak randomness used for secrets. Nothing else - no bugs, style or missing features. Each "fix" must work with what the project already has: no new packages when the platform has the tool built in (for passwords in Node: crypto.scrypt with a random salt and crypto.timingSafeEqual, not bcrypt). Same JSON reply; "lessons" stays empty.`;
 
-export function reviewerUser({ memory, objective, changed, verification = null }) {
+export function reviewerUser({ memory, objective, changed, refs = [], verification = null }) {
   return [
     `## memory.md\n${memory}`,
     `## Objective\n${objective}`,
     verification ? `## Verification\n$ ${verification.command}\n${verification.text}` : '',
     `## Changed files\n${changed.map(fileBlock).join('\n\n')}`,
+    // Input data and files the run's commands produced: a summary can be checked against its source.
+    refs.length ? `## Other files the task names (not changed by the cooks: its input, or what its commands produced)\n${refs.map((f) => `### ${f.path}${f.truncated ? ' (only the start)' : ''}\n\`\`\`\n${f.content}\n\`\`\``).join('\n\n')}` : '',
   ]
     .filter(Boolean)
     .join('\n\n');

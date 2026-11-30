@@ -115,6 +115,42 @@ test('dispatcher: reports RATE_LIMITED when every route is cooling, and disables
   assert.equal(bad.status().routes[0].status, 'disabled');
 });
 
+test('dispatcher: a route that fails the same way again rests longer each time, and is forgiven when it answers', async () => {
+  let failing = true;
+  const dispatcher = new Dispatcher({
+    config: {
+      limits: { maxRateWaitMs: 50, maxOutputTokens: 100, requestTimeoutMs: 1000 },
+      providers: [
+        { id: 'gemini', label: 'Gemini', baseUrl: 'x', keys: ['k'], models: ['busy'] },
+        { id: 'groq', label: 'Groq', baseUrl: 'x', keys: ['k'], models: ['q1'] },
+      ],
+    },
+    completion: async (route) => {
+      if (route.provider === 'gemini' && failing) throw new ProviderError('Gemini HTTP 503: high demand', { kind: 'server', status: 503 });
+      return okResult('hello');
+    },
+  });
+  const busy = dispatcher.routes[0];
+  const rest = () => Math.round(dispatcher.status().routes.find((r) => r.id === 'gemini/busy').cooldownMs / 1000);
+  const again = async () => {
+    busy.cooldownUntil = 0; // as if its rest were over
+    await dispatcher.chat({ messages: [{ role: 'user', content: 'hi' }] });
+  };
+  // Seen on real runs: an overloaded model answered 503 all day and was tried every 15 s.
+  const rests = [];
+  for (let i = 0; i < 5; i++) {
+    await again();
+    rests.push(rest());
+  }
+  assert.deepEqual(rests, [15, 30, 60, 120, 120], 'doubling, capped at two minutes');
+  failing = false;
+  await again();
+  assert.equal(busy.strikes, 0, 'an answer forgives it');
+  failing = true;
+  await again();
+  assert.equal(rest(), 15, 'and the next failure starts over');
+});
+
 test('parser: file blocks, requests, truncation and JSON extraction', () => {
   const parsed = parseWorkerOutput(
     'ok\n<<<FILE src/a.js>>>\nconst a = 1;\n<<<END>>>\n<<<FILE b.md>>>\n```md\n# hi\n```\n<<<END>>>\n<<<READ c.txt>>>\n<<<DELETE old.js>>>\nSUMMARY: did it',
