@@ -15,6 +15,7 @@ import { DATA } from '../config.js';
  */
 
 const same = (a, b) => (process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
+const FIND_ATTEMPTS = 3;
 const fail = (message, status) => Object.assign(new Error(message), { status });
 
 export class RemoteClient {
@@ -33,11 +34,16 @@ export class RemoteClient {
     if (!holder?.port) return null;
     // 127.0.0.1, not "localhost": Node tries ::1 first, and a server on 127.0.0.1 alone (a kitchen, a test) is not there.
     const base = `http://127.0.0.1:${holder.port}`;
-    try {
-      const about = await (await fetch(`${base}/api/about`, { signal: AbortSignal.timeout(3000) })).json();
-      return same(about.workspaceDir, dir) ? new RemoteClient(base, about) : null;
-    } catch {
-      return null;
+    // A live holder that is slow to answer (busy, or a slow machine) is still there: ask again before
+    // giving up, or the CLI would go on to refuse the folder as "open in another Kadhai" (seen on CI).
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const about = await (await fetch(`${base}/api/about`, { signal: AbortSignal.timeout(5000) })).json();
+        return same(about.workspaceDir, dir) ? new RemoteClient(base, about) : null;
+      } catch {
+        if (attempt >= FIND_ATTEMPTS) return null;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
     }
   }
 
