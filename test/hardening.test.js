@@ -908,7 +908,8 @@ test('a plan cut off at the output limit: the Chef is told why, and a second cut
   const twice = await run([cut(half), cut(half)]);
   assert.equal(twice.asked.length, 2);
   assert.equal(twice.result.ok, false);
-  assert.match(twice.result.reply, /plan could not be read twice \(cut off at the model's output limit\)/);
+  assert.match(twice.result.reply, /plan from m \(.+\) could not be read twice \(cut off at the model's output limit\)/, 'names the model');
+  assert.match(twice.result.reply, /high flame/, 'a cut-off plan: more room helps');
   assert.doesNotMatch(twice.result.reply, /"subtasks"/, 'never the half JSON as the answer');
 });
 
@@ -946,7 +947,8 @@ test('an empty plan is never "Nothing to do": single quotes, or steps only descr
   assert.equal(told.result.ok, true);
   const twice = await run([reply(described), reply(described)]);
   assert.equal(twice.result.ok, false);
-  assert.match(twice.result.reply, /could not be read twice \(it held no steps and no answer\)/);
+  assert.match(twice.result.reply, /plan from m \(Fake\) could not be read twice \(it held no steps and no answer\)/);
+  assert.match(twice.result.reply, /stronger one for the Chef \(open its tab, Edit agent, Model\)/, 'a malformed plan: another model helps');
   assert.doesNotMatch(twice.result.reply, /Nothing to do/);
 });
 

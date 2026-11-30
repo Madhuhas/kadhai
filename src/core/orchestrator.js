@@ -41,6 +41,17 @@ const REFER_FILES = 3; // existing files a step names but does not write, shown 
 
 const fail = (message, status) => Object.assign(new Error(message), { status });
 
+const modelName = (route) => (route?.model ? `${route.model}${route.label ? ` (${route.label.replace(/#\d+$/, '').trim()})` : ''}` : '');
+
+/** What the Owner reads when the Chef's plan could not be read twice: which model, and what actually helps. */
+function unreadableReply({ unreadable, cut, by }) {
+  const who = by ? ` from ${by}` : '';
+  const help = cut
+    ? 'Switch on high flame (it gives answers more room), or pick another model for the Chef: open its tab, Edit agent, Model.'
+    : 'This model often gets the plan format wrong: pick a stronger one for the Chef (open its tab, Edit agent, Model), or send the request again.';
+  return `[!] The Chef's plan${who} could not be read twice (${unreadable}), so nothing was cooked. ${help}`;
+}
+
 /**
  * The hub of the hub-and-spoke pattern.
  *
@@ -242,7 +253,7 @@ export class Orchestrator {
       result = plan.subtasks.length
         ? await this.#cook(run, plan, signal)
         : plan.unreadable
-          ? { ...result, ok: false, reply: `[!] The Chef's plan could not be read twice (${plan.unreadable}), so nothing was cooked. Send the request again, or switch on high flame: it gives the models more room.` }
+          ? { ...result, ok: false, reply: unreadableReply(plan) }
           : plan.ask.length
           ? { ...result, ok: true, reply: plan.reply || 'A few questions first, so the crew builds the right thing:', ask: plan.ask }
           : { ...result, ok: true, reply: plan.reply || 'Nothing to do for that request.' };
@@ -434,7 +445,7 @@ export class Orchestrator {
         }
         // A plan that still cannot be read is a failed run, never half a JSON object shown as the answer.
         if (cut || /^\s*\{[\s\S]*"subtasks"\s*:/.test(out.text)) {
-          return { objective: '', reply: '', ask: [], subtasks: [], verify: '', unreadable: cut ? 'cut off at the model\'s output limit' : 'not valid JSON' };
+          return { objective: '', reply: '', ask: [], subtasks: [], verify: '', unreadable: cut ? 'cut off at the model\'s output limit' : 'not valid JSON', cut, by: modelName(out.route) };
         }
         // Still prose: treat it as a direct answer rather than failing the run.
         return { objective: '', reply: out.text.trim(), ask: [], subtasks: [], verify: '' };
@@ -446,7 +457,7 @@ export class Orchestrator {
       // single quotes, or only described its steps in "objective". It is told once what went wrong; a second
       // empty plan ends the run as failed.
       if (!plan.subtasks.length && !plan.reply && !plan.ask.length && !plan.needFiles.length && !plan.needHistory) {
-        if (fixedUp) return { ...plan, unreadable: 'it held no steps and no answer' };
+        if (fixedUp) return { ...plan, unreadable: 'it held no steps and no answer', by: modelName(out.route) };
         fixedUp = true;
         nudge = /['"]subtasks['"]\s*:/.test(out.text.replace(/\\+(['"])/g, '$1'))
           ? 'Your previous reply was not read as a plan: a field was never closed (or single quotes were used), so the plan ended up inside one string. Reply again with the JSON object only: double quotes, every string closed, every field at the top level.'
