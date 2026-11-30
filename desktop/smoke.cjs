@@ -50,7 +50,7 @@ function stop() {
     console.log(`ok   ${name}${detail ? `: ${detail}` : ''}`);
   };
   try {
-    // SMOKE_WAIT: seconds to wait for the server (an Intel build under Rosetta starts slowly the first time).
+    // SMOKE_WAIT: seconds to wait for the server (more for a slow machine).
     const wait = Number(process.env.SMOKE_WAIT) || 90;
     let about = null;
     for (const end = Date.now() + wait * 1000; Date.now() < end && exited === null; ) {
