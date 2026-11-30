@@ -63,17 +63,14 @@ jobs:
         working-directory: desktop
         shell: bash
         run: node smoke.cjs "${{ matrix.app }}"
-      # macOS: the Intel build too (through Rosetta, where the runner has it), and both signatures.
-      - name: Start the Intel Mac build and check it
+      # macOS: both signatures. The Intel build is started on an Intel Mac (the intel-mac job below):
+      # under Rosetta on this Apple-silicon runner it failed even when nothing was wrong with it.
+      - name: Check both Mac signatures
         if: runner.os == 'macOS'
-        continue-on-error: true
         working-directory: desktop
-        env:
-          SMOKE_WAIT: 240
         run: |
           codesign --verify --deep --strict dist/mac-arm64/Kadhai.app && echo "arm64 signature ok"
           codesign --verify --deep --strict dist/mac/Kadhai.app && echo "x64 signature ok"
-          node smoke.cjs dist/mac/Kadhai.app/Contents/MacOS/Kadhai
       # Linux: the two files people download. Ubuntu 24.04 and later (this runner too) refuse an app's
       # own sandbox unless it is installed: the .deb sets up Electron's sandbox helper when it is
       # installed, so it is checked exactly as a user would run it. The AppImage cannot, so it is
@@ -105,3 +102,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name }}" ${{ matrix.name == 'windows' && 'desktop/dist/*.exe' || matrix.name == 'macos' && 'desktop/dist/*.dmg desktop/dist/*.zip' || 'desktop/dist/*.AppImage desktop/dist/*.deb' }} --clobber
+
+  # The Intel Mac build, started on an Intel Mac: the x64 .zip exactly as people download it.
+  # GitHub offers this runner until August 2027; after that, Intel can only be checked under Rosetta.
+  intel-mac:
+    needs: build
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: kadhai-macos
+          path: dl
+      - name: Start the Intel Mac build and check it
+        run: |
+          ditto -x -k dl/*-mac-x64.zip intel
+          app="$(ls -d intel/*.app | head -1)"
+          codesign --verify --deep --strict "$app" && echo "x64 signature ok"
+          node desktop/smoke.cjs "$app/Contents/MacOS/Kadhai"
