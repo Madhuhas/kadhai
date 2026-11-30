@@ -20,6 +20,44 @@ export function extractJson(text) {
   return null;
 }
 
+/**
+ * A plan whose fields ended up inside one string. Seen from a real model (Nemotron on NVIDIA): it never
+ * closed "objective" and escaped the rest, so the JSON was valid but held only
+ *   {"objective": "Create server.js ...\nreply\":\"\",\"ask\":[],...,\"subtasks\":[...],\"verify\":\"...\"}"}
+ * and the run ended as "Nothing to do". Also seen elsewhere: the whole plan sent as one JSON string.
+ * Only the structure is repaired - what the model wrote is kept word for word. Returns the plan object,
+ * or the input unchanged when there is nothing to repair.
+ */
+const PLAN_KEYS = 'reply|ask|need_files|need_history|subtasks|verify';
+export function unwrapPlan(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const empty = !(Array.isArray(value.subtasks) && value.subtasks.length) && !String(value.reply ?? '').trim();
+  if (!empty) return value;
+  for (const [key, text] of Object.entries(value)) {
+    if (typeof text !== 'string' || !/"subtasks"\s*:/.test(text)) continue;
+    // The whole plan as a string.
+    try {
+      const inner = JSON.parse(text);
+      if (inner && typeof inner === 'object' && Array.isArray(inner.subtasks)) return inner;
+    } catch {
+      // not a JSON string of its own
+    }
+    // An unclosed field that swallowed the rest: split where the next key begins.
+    // (Its "\n" arrives as a backslash and an n, not a line break: it was escaped once more than meant.)
+    const split = new RegExp(`(?:\\\\n|\\n)?\\s*"?(?=(?:${PLAN_KEYS})"\\s*:)`).exec(text);
+    if (!split) continue;
+    const head = text.slice(0, split.index);
+    const tail = text.slice(split.index + split[0].length).trim();
+    try {
+      const rebuilt = JSON.parse(`{${JSON.stringify(key)}:${JSON.stringify(head.trim())},"${tail.endsWith('}') ? tail : `${tail}}`}`);
+      if (Array.isArray(rebuilt.subtasks)) return rebuilt;
+    } catch {
+      // not repairable this way
+    }
+  }
+  return value;
+}
+
 // Models miscount brackets. Real answers have carried "<<<FILE a.md>>" (two, not three) and a REPLACE
 // marker ten ">" long. A marker is recognised by its word; the bracket count only has to be close.
 const CLOSE = '>{2,4}';
@@ -27,7 +65,9 @@ const CLOSE = '>{2,4}';
 const END = '<<<END>{2,4}';
 // An opener may lose its ">>>" altogether ("<<<FILE login.js", from a real answer): accepted only when
 // the line holds the path and nothing else, so prose such as "<<<FILE a.js now follows" is never read as one.
-const OPENS = `[ \\t]+(?:([^>\\r\\n]+?)[ \\t]*${CLOSE}|([^\\s>]+))[ \\t]*\\r?\\n`;
+// It may also keep only one ">": Nemotron on NVIDIA wrote "<<<FILE wc.js>" six rounds in a row, the file
+// after it whole each time. Still a line that ends right there; the END marker keeps its count.
+const OPENS = `[ \\t]+(?:([^>\\r\\n]+?)[ \\t]*>{1,4}|([^\\s>]+))[ \\t]*\\r?\\n`;
 const FILE_RE = new RegExp(`<<<FILE${OPENS}([\\s\\S]*?)\\r?\\n?${END}`, 'g');
 const EDIT_RE = new RegExp(`<<<EDIT${OPENS}([\\s\\S]*?)\\r?\\n?${END}`, 'g');
 const HUNK_RE = /^<{5,12} ?SEARCH[ \t]*\r?\n([\s\S]*?)\r?\n?^={5,12}[ \t]*\r?\n([\s\S]*?)\r?\n?^>{5,12} ?REPLACE[ \t]*\r?$/gm;

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { extractJson, parseWorkerOutput, applyEdits } from './parse.js';
+import { extractJson, unwrapPlan, parseWorkerOutput, applyEdits } from './parse.js';
 import * as prompts from './prompts.js';
 import { clip, log } from './util.js';
 import { COOK_FOR_LEVEL, ESCALATION_COOK, FIX_COOK } from './crew.js';
@@ -241,7 +241,9 @@ export class Orchestrator {
       const plan = await this.#plan(run, signal);
       result = plan.subtasks.length
         ? await this.#cook(run, plan, signal)
-        : plan.ask.length
+        : plan.unreadable
+          ? { ...result, ok: false, reply: `[!] The Chef's plan could not be read twice (${plan.unreadable}), so nothing was cooked. Send the request again, or switch on high flame: it gives the models more room.` }
+          : plan.ask.length
           ? { ...result, ok: true, reply: plan.reply || 'A few questions first, so the crew builds the right thing:', ask: plan.ask }
           : { ...result, ok: true, reply: plan.reply || 'Nothing to do for that request.' };
     } catch (err) {
@@ -387,6 +389,9 @@ export class Orchestrator {
     let extra = [];
     let nudge = '';
     let history = ''; // filled once, if the Chef asks to look into the journal
+    // One fix-up per plan for an answer that could not be read, whichever answer it is: a real Chef asked to
+    // read files first (fine), then sent its plan in single quotes - and the run ended without that one chance.
+    let fixedUp = false;
     const hasJournal = Boolean(this.journal?.enabled && this.journal.size);
     for (let attempt = 0; ; attempt++) {
       const out = await this.crew.call('general-manager', {
@@ -408,17 +413,42 @@ export class Orchestrator {
         signal,
       });
 
-      const raw = extractJson(out.text);
+      const raw = unwrapPlan(extractJson(out.text));
       if (!raw) {
-        if (attempt === 0) {
-          nudge = 'Your previous reply was not a valid JSON object. Reply with the JSON object only.';
+        // Seen with a reasoning model on low flame: its thinking used most of the output limit and the plan
+        // stopped mid-sentence. Told only "not valid JSON" it did the same again, and the half plan was shown
+        // to the Owner as the reply. Telling it why is what helps.
+        const cut = out.finishReason === 'length';
+        if (!fixedUp) {
+          fixedUp = true;
+          nudge = cut
+            ? 'Your previous reply was cut off at the output limit before the JSON was complete. Think briefly, keep each sub-task\'s instructions to a few lines, and reply with the complete JSON object only.'
+            : /'subtasks'\s*:/.test(out.text)
+              ? 'Your previous reply was not valid JSON: single quotes were used. Reply again with the JSON object only, every key and string in double quotes.'
+              : 'Your previous reply was not a valid JSON object. Reply with the JSON object only.';
           continue;
+        }
+        // A plan that still cannot be read is a failed run, never half a JSON object shown as the answer.
+        if (cut || /^\s*\{[\s\S]*"subtasks"\s*:/.test(out.text)) {
+          return { objective: '', reply: '', ask: [], subtasks: [], verify: '', unreadable: cut ? 'cut off at the model\'s output limit' : 'not valid JSON' };
         }
         // Still prose: treat it as a direct answer rather than failing the run.
         return { objective: '', reply: out.text.trim(), ask: [], subtasks: [], verify: '' };
       }
 
       const plan = this.#sanitizePlan(raw, run.pin);
+      // A plan that holds nothing at all - no steps, no reply, no question, nothing to read - is never "Nothing
+      // to do": a real model sent the whole plan inside an unclosed "objective" (escaped once or twice), in
+      // single quotes, or only described its steps in "objective". It is told once what went wrong; a second
+      // empty plan ends the run as failed.
+      if (!plan.subtasks.length && !plan.reply && !plan.ask.length && !plan.needFiles.length && !plan.needHistory) {
+        if (fixedUp) return { ...plan, unreadable: 'it held no steps and no answer' };
+        fixedUp = true;
+        nudge = /['"]subtasks['"]\s*:/.test(out.text.replace(/\\+(['"])/g, '$1'))
+          ? 'Your previous reply was not read as a plan: a field was never closed (or single quotes were used), so the plan ended up inside one string. Reply again with the JSON object only: double quotes, every string closed, every field at the top level.'
+          : 'Your previous reply held no sub-tasks and no reply. If the request needs work on files, put the steps in "subtasks"; if it does not, answer in "reply". Reply with the JSON object only.';
+        continue;
+      }
       // Questions are only for someone who can answer them, and they replace the plan: nothing is cooked yet.
       if (!run.canAsk) plan.ask = [];
       if (plan.ask.length) plan.subtasks = [];
