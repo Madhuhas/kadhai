@@ -37,6 +37,7 @@ const MAX_ATTACHMENTS = 5;
 const MAX_CONVERT_BYTES = 10 * 1024 * 1024; // the largest PDF, Office file or image read into text
 const READS_KEPT = 50; // files remembered as read (fileText.js), so each version is read once
 const MAX_VERIFY = 1000; // characters of the plan's check command: a longer one is dropped, never cut
+const REFER_FILES = 3; // existing files a step names but does not write, shown to its cook (within limits.referChars)
 
 const fail = (message, status) => Object.assign(new Error(message), { status });
 
@@ -595,7 +596,10 @@ export class Orchestrator {
       // A Taster the user switched off means no review: fewer model calls, and the check command still runs.
       const tasting = this.crew.isOn('head-chef');
       for (let round = 0; tasting && round < this.limits.maxReviewRounds && changed.size; round++) {
-        review = await this.#review(objective, [...changed], verification, signal);
+        // What the plan names but no cook wrote - its input data, and files its commands produced - so the
+        // Taster can compare what came out with what went in (no model call: matched in code).
+        const refs = await this.#referred({ title: objective, instructions: plan.subtasks.map((s) => s.instructions ?? '').join('\n'), files: [...changed] });
+        review = await this.#review(objective, [...changed], verification, signal, { refs });
         (run.reviews ??= []).push(review);
         if (review.verdict !== 'revise') break;
         await fixFrom(review);
@@ -909,8 +913,10 @@ export class Orchestrator {
       // A step with tools and no files is there to look something up: its answer must come from a tool.
       const mustLook = !subtask.files.length && tools.length > 0;
       let looked = false;
+      const refs = await this.#referred(subtask);
       for (let round = 0; round <= this.limits.maxToolRounds; round++) {
         const lastRound = round === this.limits.maxToolRounds;
+        const writesBefore = writes;
         const out = await this.crew.call(cook, {
           task: subtask.title,
           system: prompts.coderSystem(tools, exec, this.crew.get(cook).name, this.crew.get(cook).instructions),
@@ -920,6 +926,7 @@ export class Orchestrator {
               objective,
               subtask,
               current: await this.#gather(subtask.files),
+              refs,
               files: await this.#fileList(),
               extra,
               written: outcome.written,
@@ -1016,10 +1023,12 @@ export class Orchestrator {
         if (repeats.length) {
           problems.push(`you asked again for ${repeats.slice(0, 3).join(', ')}, which was already answered above (if the answer said it does not exist, it does not). Do not ask again: use what you have and write the files.`);
         }
-        // On a narrowed job, look-ups and commands are not served: the files come first.
+        // On a narrowed job, look-ups and commands are not served: the files come first. A round that sent
+        // its files has done what was asked, and a command added after them is simply not run - not a
+        // mistake (seen: a Fixer sent the whole fixed README plus a check, and the step was failed for it).
         const asked = parsed.reads.length + parsed.tools.length + (exec ? parsed.runs.length : 0);
         const requests = narrow ? 0 : asked;
-        if (narrow && asked) problems.push('not now: no tools, reads or commands until the files are written');
+        if (narrow && asked && writes === writesBefore) problems.push('not now: no tools, reads or commands until the files are written');
         // A look-up step answered from memory is a guess passed off as a fact (seen: "Kansas City: 42°F, partly
         // cloudy" with the weather tool right there, never called - it was 18°C and raining).
         if (!requests && !problems.length && mustLook && !looked) {
@@ -1131,7 +1140,7 @@ export class Orchestrator {
     return (await this.#gather(paths)).some((f) => !f.missing && SENSITIVE.test(f.content ?? ''));
   }
 
-  async #review(objective, files, verification, signal, { focus = '' } = {}) {
+  async #review(objective, files, verification, signal, { focus = '', refs = [] } = {}) {
     const out = await this.crew.call('head-chef', {
       task: focus === 'security' ? `Security check of ${files.length} changed file(s)` : `Reviewing ${files.length} changed file(s)`,
       system: focus === 'security' ? prompts.reviewerSystem + prompts.securityFocus : prompts.reviewerSystem,
@@ -1140,6 +1149,7 @@ export class Orchestrator {
           memory: await this.memory.read(),
           objective,
           changed: (await this.#gather(files)).filter((f) => !f.missing),
+          refs,
           verification: verification?.ran ? verification : null,
         }),
       json: true,
@@ -1176,6 +1186,44 @@ export class Orchestrator {
     const lines = files.slice(0, LISTED_FILES).map((f) => `${f.path} (${f.size} B)`);
     if (files.length > LISTED_FILES) lines.push(`… and ${files.length - LISTED_FILES} more`);
     return lines;
+  }
+
+  /**
+   * Existing files a step's instructions name but the step does not write - usually the data its code
+   * will read - shown to the cook read-only, within limits.referChars. Seen on a real run: a cook wrote
+   * a CSV summary without seeing sales.csv, split its quoted "Gadget, large" on the comma, skipped those
+   * rows as invalid, and the totals were wrong while every check passed. No model call: the names are
+   * matched against the workspace's files in code.
+   */
+  async #referred(subtask) {
+    const budget = this.limits.referChars ?? 0;
+    if (!budget) return [];
+    const named = (`${subtask.title}\n${subtask.instructions}`.match(/[\w./\\-]*\w\.[A-Za-z0-9]{1,8}\b/g) ?? []).map((n) => n.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase());
+    if (!named.length) return [];
+    const own = new Set(subtask.files.map((f) => f.toLowerCase()));
+    const files = (await this.workspace.tree({ maxEntries: 400 })).filter((e) => e.type === 'file');
+    const picks = [];
+    for (const name of new Set(named)) {
+      // A full path, or a bare name that only one file in the folder has.
+      const byName = name.includes('/') ? [] : files.filter((f) => f.path.toLowerCase().split('/').pop() === name);
+      const hit = files.find((f) => f.path.toLowerCase() === name) ?? (byName.length === 1 ? byName[0] : null);
+      if (!hit || own.has(hit.path.toLowerCase()) || this.workspace.isMemory(hit.path) || picks.includes(hit.path)) continue;
+      picks.push(hit.path);
+      if (picks.length >= REFER_FILES) break;
+    }
+    const per = Math.floor(budget / Math.max(1, picks.length));
+    const out = [];
+    for (const file of picks) {
+      try {
+        const data = await this.workspace.readFile(file);
+        if (data.binary) continue; // a PDF or an image is read only when attached, never by the way
+        const truncated = data.truncated || data.content.length > per;
+        out.push({ path: data.path, content: truncated ? data.content.slice(0, per) : data.content, truncated });
+      } catch {
+        // gone meanwhile: nothing to show
+      }
+    }
+    return out;
   }
 
   /** Read files for a prompt, sharing one character budget between them. */

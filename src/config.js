@@ -86,7 +86,8 @@ export const PROVIDER_PRESETS = {
     label: 'OpenRouter',
     keyUrl: 'https://openrouter.ai/settings/keys',
     baseUrl: 'https://openrouter.ai/api/v1',
-    models: ['poolside/laguna-s-2.1:free', 'cohere/north-mini-code:free', 'google/gemma-4-31b-it:free'],
+    // Checked 2026-11-30 against the live /models list and with a real coding request each (the old first two had gone).
+    models: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'baidu/ernie-5.5-flash-preview:free', 'google/gemma-4-31b-it:free'],
     freeTier: 'only models ending in ":free" cost nothing; daily request cap',
     verifyUrl: '/key',
     extra: true,
@@ -95,7 +96,9 @@ export const PROVIDER_PRESETS = {
     label: 'NVIDIA NIM',
     keyUrl: 'https://build.nvidia.com/settings/api-keys',
     baseUrl: 'https://integrate.api.nvidia.com/v1',
-    models: ['z-ai/glm-5.3', 'moonshotai/kimi-k3', 'deepseek-ai/deepseek-v4.1-flash'],
+    // Checked 2026-11-30 against the live /models list and with a real coding request each (all three old ids had
+    // gone). Fastest first: kimi-k3.1-pro and step-5-preview were right too, but took about two minutes.
+    models: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'mistralai/mistral-large-4-1t-a52b', 'minimaxai/minimax-m3.1-flash'],
     freeTier: 'up to 40 requests/min; phone verification to sign up',
     verifyUrl: false,
     extra: true,

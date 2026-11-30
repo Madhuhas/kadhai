@@ -276,3 +276,59 @@ test('circuit breaker: running the same command again with nothing changed is a 
   assert.deepEqual(ran, ['node --check a.js', 'node --check a.js'], 'run in rounds 1 and 3, not in round 2');
   assert.match(asks[2], /you asked again for "node --check a\.js" \(nothing changed since it ran\)/);
 });
+
+test('a cook sees the data its step names (read only), and the Taster sees that input and what the run produced', async (t) => {
+  const seen = { cook: [], taster: [] };
+  const completion = async (route, req, { role }) => {
+    if (role === 'manager') return plan([{ title: 'Write summarize.js', instructions: 'Read sales.csv and data/big.txt, total the revenue per region and write summary.json (see notes.txt). Never touch memory.md.', files: ['summarize.js'] }]);
+    if (role === 'reviewer') {
+      seen.taster.push(req.messages[1].content);
+      return approve;
+    }
+    seen.cook.push(req.messages[1].content);
+    return reply("<<<FILE summarize.js>>>\nconsole.log('ok');\n<<<END>>>\nSUMMARY: wrote it");
+  };
+  const { engine } = await engineWith(completion);
+  t.after(() => engine.close());
+  // Seen on a real run: the cook never saw the quoted "Gadget, large", split it on the comma and skipped the row.
+  await engine.workspace.writeFile('sales.csv', 'region,product,quantity,price\nSouth,"Gadget, large",2,10.00\n', { owner: 'test' });
+  await engine.workspace.writeFile('data/big.txt', 'x'.repeat(10000), { owner: 'test' });
+  await engine.workspace.writeFile('summary.json', '{"South":0}', { owner: 'test' });
+  await engine.workspace.writeFile('notes.txt', 'a fourth file', { owner: 'test' });
+  const result = await engine.orchestrator.start('summarize the sales').done;
+  assert.equal(result.ok, true);
+
+  const refs = (text, heading) => text.split(heading)[1]?.split('\n## ')[0] ?? '';
+  const cook = refs(seen.cook[0], '## Files your sub-task names');
+  assert.match(cook, /### sales\.csv\n```\nregion,product,quantity,price\nSouth,"Gadget, large",2,10\.00/, 'the data, as it really is');
+  assert.match(cook, /### data\/big\.txt \(only the start; READ it for the rest\)/, 'within limits.referChars');
+  assert.ok(cook.length < 3000 + 600, 'low flame: about referChars, not the whole 10 kB');
+  assert.doesNotMatch(cook, /### (summarize\.js|memory\.md)/, 'not its own file, never memory.md');
+  assert.match(cook, /### summary\.json\n```\n\{"South":0\}/, 'an output it will replace is shown too');
+  assert.doesNotMatch(cook, /### notes\.txt/, 'three files at most: the first three names that exist');
+
+  const taster = refs(seen.taster[0], '## Other files the task names');
+  assert.match(taster, /### sales\.csv/, 'the input');
+  assert.match(taster, /### summary\.json/, 'and what the run produced');
+  assert.doesNotMatch(taster, /### summarize\.js/, 'what the cooks wrote is under Changed files, not here');
+});
+
+test('circuit breaker: a narrowed cook that sends its whole file and also asks for something has done its job (seen with a real Fixer)', async (t) => {
+  let round = 0;
+  const completion = async (route, req, { role }) => {
+    if (role === 'manager') return plan([{ title: 'Fix the readme', instructions: 'close the code block', files: ['README.md'] }]);
+    if (role === 'reviewer') return approve;
+    round += 1;
+    // Two broken edits, then - narrowed - the whole fixed file, with a look-up it was told not to ask for.
+    if (round < 3) return reply('<<<EDIT README.md>>>\nnot a hunk at all\n<<<END>>>');
+    return reply('<<<FILE README.md>>>\n# Title\n```js\nx()\n```\n<<<END>>>\n<<<READ textkit.js>>>\nSUMMARY: closed the block');
+  };
+  const { engine } = await engineWith(completion);
+  t.after(() => engine.close());
+  await engine.workspace.writeFile('README.md', '# Title\n```js\nx()\n', { owner: 'test' });
+  const result = await engine.orchestrator.start('fix the readme').done;
+  assert.equal(result.ok, true, 'the fix was delivered');
+  assert.equal(round, 3, 'no retry by the Senior Cook, no fourth round');
+  assert.equal((await engine.workspace.readFile('README.md')).content, '# Title\n```js\nx()\n```\n');
+  assert.doesNotMatch(result.reply, /stopped early/);
+});

@@ -32,6 +32,7 @@ export const LOW_EXTRAS = {
   agentTimeoutMs: 15 * 60000, // ...and this long
   parallelCooks: 1, // steps cooked at the same time (different cooks, different files)
   fileRecall: 0, // characters of "earlier work on these files" from the journal in a cook's prompt
+  referChars: 3000, // characters of the existing files a step's instructions name but it does not write (its input data)
   draftCalls: 2, // "describe a flow": calls to draw it (the first, plus retries told what was wrong)
   draftCatalogChars: 9000, // ...and how much of the services and connected tools its prompt lists
   flowAiTokens: 2000, // the longest answer an AI node in a flow may give
@@ -57,6 +58,7 @@ export const HIGH = {
   cliAgents: true,
   parallelCooks: 3,
   fileRecall: 1200,
+  referChars: 12000,
   draftCalls: 3,
   draftCatalogChars: 30000,
   flowAiTokens: 8000,

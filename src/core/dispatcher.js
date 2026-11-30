@@ -13,7 +13,14 @@ export class DispatchError extends Error {
 const today = () => new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
 const freshDay = () => ({ date: today(), calls: 0, promptTokens: 0, completionTokens: 0, rateLimits: 0 });
 
-const COOLDOWN = { rateLimitDefault: 60000, rateLimitMin: 3000, rateLimitMax: 600000, transient: 15000, timeout: 600000, noCredit: 3600000 };
+const COOLDOWN = { rateLimitDefault: 60000, rateLimitMin: 3000, rateLimitMax: 600000, transient: 15000, timeout: 600000, noCredit: 3600000, transientMax: 120000, timeoutMax: 3600000 };
+
+/**
+ * A route that fails the same way again rests longer each time (doubling, capped), and is forgiven
+ * on its first answer. Seen on real runs: an overloaded Gemini model answered 503 all day and was
+ * tried again every 15 s; one that timed out cost the crew a minute every 10 minutes.
+ */
+const backoff = (route, base, max) => Math.min(base * 2 ** Math.min((route.strikes = (route.strikes ?? 0) + 1) - 1, 8), max);
 
 /**
  * Universal failover dispatcher.
@@ -57,6 +64,7 @@ export class Dispatcher {
             cooldownUntil: 0,
             disabled: null,
             lastError: null,
+            strikes: 0, // failures in a row that put it to rest (timeouts, server errors)
             stats: { calls: 0, promptTokens: 0, completionTokens: 0, errors: 0, rateLimits: 0 },
             day: freshDay(), // free quotas are daily, so this is the number that matters
             quota: null, // what the provider itself last reported as remaining
@@ -121,8 +129,8 @@ export class Dispatcher {
     this.routes = Dispatcher.buildRoutes(providers).map((route) => {
       const old = previous.get(route.id);
       if (!old || old.key !== route.key) return route;
-      const { cooldownUntil, disabled, lastError, stats, day, quota } = old;
-      return Object.assign(route, { cooldownUntil, disabled, lastError, stats, day, quota });
+      const { cooldownUntil, disabled, lastError, strikes, stats, day, quota } = old;
+      return Object.assign(route, { cooldownUntil, disabled, lastError, strikes, stats, day, quota });
     });
     if (!this.routes.some((r) => r.id === this.#activeId)) this.#activeId = null;
     this.#changed();
@@ -199,7 +207,7 @@ export class Dispatcher {
         break;
       case 'timeout':
         // A route that kept the whole crew waiting should not do so again on the next call.
-        route.cooldownUntil = Date.now() + COOLDOWN.timeout;
+        route.cooldownUntil = Date.now() + backoff(route, COOLDOWN.timeout, COOLDOWN.timeoutMax);
         break;
       case 'too_large':
       case 'bad_request':
@@ -208,7 +216,7 @@ export class Dispatcher {
         skipped.add(route);
         break;
       default:
-        route.cooldownUntil = Date.now() + COOLDOWN.transient;
+        route.cooldownUntil = Date.now() + backoff(route, COOLDOWN.transient, COOLDOWN.transientMax);
     }
   }
 
@@ -293,6 +301,7 @@ export class Dispatcher {
         day.completionTokens += out.usage.completionTokens;
         if (out.quota) route.quota = out.quota;
         route.lastError = null;
+        route.strikes = 0;
         this.#changed();
         return { ...out, route: this.#view(route) };
       } catch (err) {
@@ -364,6 +373,7 @@ export class Dispatcher {
       route.cooldownUntil = 0;
       route.disabled = null;
       route.lastError = null;
+      route.strikes = 0;
     }
     this.#changed();
   }
