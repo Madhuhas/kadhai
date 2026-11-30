@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createEngine } from '../src/core/engine.js';
-import { canAct } from '../src/core/cliAgent.js';
+import { AGENT_MODES, canAct } from '../src/core/cliAgent.js';
+import { CLI_AGENTS } from '../src/core/cliProvider.js';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'fake-agent.mjs');
 const tmpDir = (name) => fs.mkdtemp(path.join(os.tmpdir(), `kadhai-${name}-`));
@@ -303,4 +304,18 @@ test('high flame: a cook is told what earlier runs did to its files; low flame i
   assert.match(recall.split('\n')[0], /"Add a logout"/, 'newest first');
   // A fixed amount, whatever the journal holds.
   assert.ok(recall.length <= 1200 + 40);
+});
+
+test('Claude Code: the whole prompt is counted, cached parts included (real 2.1.325 output)', () => {
+  // Its usage, verbatim apart from fields Kadhai does not read: input_tokens is only the uncached part.
+  const usage = { input_tokens: 2, cache_creation_input_tokens: 769, cache_read_input_tokens: 0, output_tokens: 3, service_tier: 'standard' };
+  const model = CLI_AGENTS['claude-code'].read(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '391', num_turns: 1, usage }));
+  assert.deepEqual(model, { text: '391', failed: false, usage: { prompt_tokens: 771, completion_tokens: 3 } });
+
+  // Later calls read from the cache: those tokens are part of the prompt too.
+  const later = { input_tokens: 5, cache_creation_input_tokens: 120, cache_read_input_tokens: 4800, output_tokens: 410 };
+  const [result] = AGENT_MODES['claude-code'].events({ type: 'result', subtype: 'success', is_error: false, result: 'done', usage: later });
+  assert.deepEqual(result.usage, { promptTokens: 4925, completionTokens: 410 });
+  // An answer without usage still reads, with nothing made up.
+  assert.equal(CLI_AGENTS['claude-code'].read(JSON.stringify({ result: 'ok', is_error: false })).usage, null);
 });
