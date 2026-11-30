@@ -14,6 +14,7 @@ import { vaultFor } from '../src/core/vault.js';
 import { loadConfig, readProviders } from '../src/config.js';
 import { createApp, createPreviewApp } from '../src/http/app.js';
 import { Host } from '../src/http/host.js';
+import { unwrapPlan } from '../src/core/parse.js';
 
 const tmpDir = (name) => fs.mkdtemp(path.join(os.tmpdir(), `kadhai-${name}-`));
 const reply = (text) => ({ text, reasoning: '', finishReason: 'stop', usage: { promptTokens: 10, completionTokens: 5 } });
@@ -816,4 +817,59 @@ test('a FILE block that still carries a piece of a marker is refused, not saved'
   assert.equal(cookPrompts.length, 2);
   assert.match(cookPrompts[1], /stray ">>>" on its last line, so it was NOT saved/);
   assert.equal((await engine.workspace.readFile('login.test.js')).content, "import test from 'node:test';\n");
+});
+
+test('a plan whose fields ended up inside one string is repaired, or the Chef is told once (seen with Nemotron on NVIDIA)', async (t) => {
+  // Its answer, verbatim in shape (instructions shortened): "objective" never closed, the rest escaped once more.
+  const broken = String.raw`{"objective": "Create server.js exporting createServer() with /health, /echo, 404 handling; listens on 3000 only when run directly.\\nreply\":\"\",\"ask\":[],\"need_files\":[],\"subtasks\":[{\"title\":\"Create server.js\",\"instructions\":\"Use node:http.\\n- GET /health -> JSON {\"status\":\"ok\"}.\",\"files\":[\"server.js\"],\"level\":\"standard\"}],\"verify\":\"node --check server.js\"}"}`;
+  // The same slip without quotes inside the instructions can be rebuilt with no guessing...
+  const clean = String.raw`{"objective": "Make a page.\\nreply\":\"\",\"subtasks\":[{\"title\":\"Write it\",\"instructions\":\"write index.html\\nthen stop\",\"files\":[\"index.html\"]}],\"verify\":\"\"}"}`;
+  const fixed = unwrapPlan(JSON.parse(clean));
+  assert.equal(fixed.objective, 'Make a page.');
+  assert.deepEqual(fixed.subtasks, [{ title: 'Write it', instructions: 'write index.html\nthen stop', files: ['index.html'] }]);
+  // ...and so can a plan sent as one JSON string; a good plan is left alone.
+  assert.equal(unwrapPlan({ plan: JSON.stringify({ objective: 'x', subtasks: [{ title: 'a' }] }) }).subtasks[0].title, 'a');
+  const good = { objective: 'y', subtasks: [{ title: 'b' }] };
+  assert.equal(unwrapPlan(good), good);
+
+  // With quotes inside, the plan's own quotes and the instructions' look alike: no guess, one clear nudge instead.
+  const asked = [];
+  let cooked = 0;
+  const dir = await tmpDir('wrapped-plan');
+  const engine = await createEngine({
+    workspaceDir: path.join(dir, 'ws'),
+    agentsFile: path.join(dir, 'agents.json'),
+    providers: [{ id: 'fake', label: 'Fake', baseUrl: 'x', keys: ['k'], models: ['m'] }],
+    mcp: false,
+    limits: { execMode: 'off' },
+    completion: async (route, req, { role }) => {
+      if (role === 'manager') {
+        asked.push(req.messages[1].content);
+        return reply(asked.length === 1 ? broken : JSON.stringify({ objective: 'server', subtasks: [{ title: 'Create server.js', instructions: 'write it', files: ['server.js'] }] }));
+      }
+      if (role === 'reviewer') return reply(JSON.stringify({ verdict: 'approve', issues: [], summary: 'ok' }));
+      cooked += 1;
+      return reply('<<<FILE server.js>>>\nmodule.exports = {};\n<<<END>>>\nSUMMARY: wrote it');
+    },
+  });
+  t.after(() => engine.close());
+  const result = await engine.orchestrator.start('create server.js').done;
+  assert.equal(asked.length, 2, 'asked once more, not more');
+  assert.match(asked[1], /a field was never closed/);
+  assert.equal(cooked, 1);
+  assert.equal(result.ok, true);
+  assert.doesNotMatch(result.reply, /Nothing to do/);
+});
+
+test('parser: an opener with one closing bracket, glued to the prose before it (seen six rounds running with Nemotron)', async () => {
+  const { parseWorkerOutput } = await import('../src/core/parse.js');
+  // Its answer, verbatim apart from a shorter file.
+  const text = "Let me output as a FILE block.<<<FILE wc.js>\n#!/usr/bin/env node\n'use strict';\nconsole.log('lines: 3');\n<<<END>>>\n\nSUMMARY: Rewrote wc.js to parse --chars and --help flags.";
+  const parsed = parseWorkerOutput(text, ['wc.js'], { complete: true });
+  assert.deepEqual(parsed.files, [{ path: 'wc.js', content: "#!/usr/bin/env node\n'use strict';\nconsole.log('lines: 3');\n" }]);
+  assert.equal(parsed.truncated, false);
+  // Content tolerance is unchanged: a block with no END marker in an answer cut off at the limit is never saved,
+  // and prose after the bracket on the same line is not an opener.
+  assert.deepEqual(parseWorkerOutput('<<<FILE a.js>\nhalf a fi', ['a.js'], { complete: false }).files, []);
+  assert.deepEqual(parseWorkerOutput('<<<FILE a.js> follows below\nx\n<<<END>>>', ['a.js'], { complete: true }).files, []);
 });

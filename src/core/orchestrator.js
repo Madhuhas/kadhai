@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { extractJson, parseWorkerOutput, applyEdits } from './parse.js';
+import { extractJson, unwrapPlan, parseWorkerOutput, applyEdits } from './parse.js';
 import * as prompts from './prompts.js';
 import { clip, log } from './util.js';
 import { COOK_FOR_LEVEL, ESCALATION_COOK, FIX_COOK } from './crew.js';
@@ -408,7 +408,7 @@ export class Orchestrator {
         signal,
       });
 
-      const raw = extractJson(out.text);
+      const raw = unwrapPlan(extractJson(out.text));
       if (!raw) {
         if (attempt === 0) {
           nudge = 'Your previous reply was not a valid JSON object. Reply with the JSON object only.';
@@ -419,6 +419,13 @@ export class Orchestrator {
       }
 
       const plan = this.#sanitizePlan(raw, run.pin);
+      // A plan that holds nothing, though the answer clearly wrote one: its fields ended up inside one string
+      // (seen: an unclosed "objective" swallowed the whole plan, and the run said "Nothing to do"). When the
+      // structure cannot be repaired without guessing, the Chef is told once what went wrong.
+      if (attempt === 0 && !plan.subtasks.length && !plan.reply && !plan.ask.length && !plan.needFiles.length && /"subtasks"\s*:\s*\[\s*\{/.test(out.text.replace(/\\"/g, '"'))) {
+        nudge = 'Your previous reply was not read as a plan: a field was never closed, so the whole plan ended up inside the "objective" string. Reply again with the JSON object only, every string closed, every field at the top level.';
+        continue;
+      }
       // Questions are only for someone who can answer them, and they replace the plan: nothing is cooked yet.
       if (!run.canAsk) plan.ask = [];
       if (plan.ask.length) plan.subtasks = [];
