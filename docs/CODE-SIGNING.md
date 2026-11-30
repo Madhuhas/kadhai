@@ -4,7 +4,7 @@ This page says how the Windows installer of Kadhai is signed, who may change the
 
 ## Status
 
-Kadhai has applied to the SignPath Foundation for free code signing. Until that is in place, the installers on the [releases page](https://github.com/Madhuhas/kadhai/releases) are **not signed**, and Windows SmartScreen may show "Windows protected your PC" (choose *More info*, then *Run anyway*). Every version so far, up to and including 1.0.0 beta 4, is unsigned. This page will say from which version on the installers are signed.
+Kadhai has applied to the SignPath Foundation for free code signing. Until that is in place, the installers on the [releases page](https://github.com/Madhuhas/kadhai/releases) are **not signed**, and Windows SmartScreen may show "Windows protected your PC" (choose *More info*, then *Run anyway*). Every version so far, up to and including 1.0.0 beta 5, is unsigned. This page will say from which version on the installers are signed.
 
 Signed releases: Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
