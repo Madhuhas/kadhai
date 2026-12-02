@@ -99,6 +99,11 @@ async function previewPage(workspace, req, res, next) {
 }
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+// macOS keeps apps out of Desktop, Documents, Downloads and other drives until the user allows them.
+const denied = (err) =>
+  process.platform === 'darwin' && (err.code === 'EPERM' || err.code === 'EACCES')
+    ? fail('macOS did not let Kadhai into that folder. Allow it in System Settings > Privacy & Security > Files and Folders (or Full Disk Access), then try again.', 403)
+    : null;
 
 function readJson(file) {
   try {
@@ -248,7 +253,7 @@ export class Host {
     try {
       entries = await fs.promises.readdir(abs, { withFileTypes: true });
     } catch (err) {
-      throw fail(err.code === 'ENOENT' ? 'That folder does not exist' : `Cannot open that folder (${err.code})`, 400);
+      throw denied(err) ?? fail(err.code === 'ENOENT' ? 'That folder does not exist' : `Cannot open that folder (${err.code})`, 400);
     }
     const home = os.homedir();
     const places = [
@@ -277,7 +282,11 @@ export class Host {
     if (!parent || !path.isAbsolute(String(parent)) || !isDir(parent)) throw fail('Pick an existing folder to create it in');
     const target = path.join(parent, clean);
     if (fs.existsSync(target)) throw fail(`"${clean}" already exists there`, 409);
-    await fs.promises.mkdir(target);
+    try {
+      await fs.promises.mkdir(target);
+    } catch (err) {
+      throw denied(err) ?? fail(`Cannot create that folder (${err.code})`, 400);
+    }
     return { path: target };
   }
 

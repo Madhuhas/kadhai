@@ -34,6 +34,7 @@ import { importSkill } from './skillImport.js';
 import { agentDraftSystem, agentDraftUser, shapeAgentDraft, AGENT_DRAFT_INPUT_CHARS } from './agentDraft.js';
 import { extractJson } from './parse.js';
 import { McpHub } from '../protocols/mcpClient.js';
+import { kitList, applyKit } from './kits/index.js';
 
 /**
  * Build one fully wired engine for one workspace folder. The web server, the
@@ -244,6 +245,8 @@ export async function createEngine(overrides = {}) {
     checkpoints,
     git,
     orchestrator,
+    // Project kits (Settings > projects): files, flows and an agent added to this folder; no model call.
+    kits: { list: kitList, apply: (id) => applyKit({ workspace, crew, hiring, flows, orchestrator }, id) },
     previewUrl: null,
     // Open event streams (dashboards), so they can be ended when this engine is swapped out.
     streams: new Set(),

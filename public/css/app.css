@@ -1432,6 +1432,13 @@ textarea:focus, input[type='text']:focus, input[type='password']:focus {
 .set-row .select { width: 100%; }
 .settings-section .dialog-actions { margin-top: var(--s3); }
 .update-status .about-list { margin-bottom: var(--s3); }
+.kit-list { display: grid; gap: var(--s3); margin-top: var(--s2); }
+.kit { padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-m); }
+.kit h5 { margin: 0 0 var(--s1); font-size: var(--t-body); }
+.kit p { margin: 0 0 var(--s2); }
+.kit-adds { margin: 0 0 var(--s2); padding-left: var(--s4); color: var(--muted); font-size: var(--t-small); }
+.kit-done { margin: var(--s2) 0 0; font-size: var(--t-small); }
+.kit-done .ok { color: var(--ok); }
 .update-line { font-weight: 500; }
 .update-line.ok { color: var(--ok); }
 .update-line.warn { color: var(--warn); }

@@ -89,7 +89,7 @@ const callbackPage = (title, detail, ok) => `<!doctype html><meta charset="utf-8
 
 
 export function apiRouter(engine) {
-  const { workspace, crew, dispatcher, orchestrator, memory, bus, runner, keys, hiring, git, mcp, connectors, triggers, flows, credentials, skills, journal } = engine;
+  const { workspace, crew, dispatcher, orchestrator, memory, bus, runner, keys, hiring, git, mcp, connectors, triggers, flows, credentials, skills, journal, kits } = engine;
   const api = express.Router();
 
   api.get('/state', wrap(async (_req, res) => res.json(await engine.snapshot())));
@@ -309,6 +309,10 @@ export function apiRouter(engine) {
   api.put('/crew/:id', wrap(async (req, res) => res.json(await hiring.retrain(req.params.id, req.body))));
   // Any agent, house or hired: its colour, model preference and loaded skills.
   api.put('/crew/:id/settings', wrap(async (req, res) => res.json(await hiring.configure(req.params.id, req.body ?? {}))));
+  // Project kits: set up in the open folder from Settings > projects. They only add, never overwrite.
+  api.get('/kits', (_req, res) => res.json({ kits: kits.list() }));
+  api.post('/kits/:id/apply', wrap(async (req, res) => res.json(await kits.apply(req.params.id))));
+
   api.get('/skills', (_req, res) => res.json(skills.list()));
   // Skills of the user's own. The built-in ones can be read but not changed.
   // Hand-picked skills to import; "added" when one of the user's own skills came from that link.

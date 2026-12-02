@@ -221,6 +221,16 @@ The empty chat (and the command palette, under *Job hunt*) offers ready-made req
 
 Print a resume or letter with the browser's *Save as PDF* (open it with **Preview**). Read everything before you send it: free models make mistakes. The skills *Resume tailoring*, *Cover letters* and *Interview practice* hold the same rules for any agent you give them to.
 
+**A whole job-hunt folder.** For more than one application, set up the *Job hunt* project: **settings > projects > Set up in this folder**. It adds files (and leaves any file already there alone), two flows and an agent, and calls no model:
+
+- `profile.md`: the whole truth about you, broader than any one resume. Fill it in, or attach your resume and ask "Fill in profile.md from my attached resume".
+- `rules.md`: your standing rules for tailoring (never invent anything, one page, plain layout). Change them any time.
+- `jd.md`: paste a job ad here and save. The **Tailor on save** flow starts by itself, and the **Career coach** writes `output/<Company>_<Role>_<date>/resume.md` and `notes.md` (what changed, and what the job asks for that your profile does not show), plus `cover-letter.md` when jd.md says `Cover letter: yes`, and adds a line to `applications.md`.
+- `resume.html`: open it in the browser tab to see any of those resumes as a page, and press *Save as PDF*.
+- **Morning job alerts** (off until you switch it on in Flows): checks the job boards against `profile.md` every morning.
+
+Resumes are kept as Markdown, so tailoring one costs about a third of the tokens of a styled page; the look comes from `resume.html` and costs nothing.
+
 ### While it runs
 
 - **The queue.** A task sent while the crew is busy waits just above the chat box and starts when the crew is free, in the order you sent them. Up to ten can wait; each can be removed.

@@ -128,6 +128,8 @@ export const api = {
   restrict: (id, agents) => request('PUT', `/api/connections/${encodeURIComponent(id)}/access`, { agents }),
   skill: (id) => request('GET', `/api/skills/${seg(id)}`),
   skillGallery: () => request('GET', '/api/skills/gallery'),
+  kits: () => request('GET', '/api/kits'),
+  applyKit: (id) => request('POST', `/api/kits/${seg(id)}/apply`),
   importSkill: (url) => request('POST', '/api/skills/import', { url }),
   flame: () => request('GET', '/api/workspace/flame'),
   updates: (force = false, ask = true) => request('GET', `/api/workspace/updates${!ask ? '?ask=0' : force ? '?force=1' : ''}`),

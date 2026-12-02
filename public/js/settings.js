@@ -3,6 +3,7 @@ import { state, on, emit } from './store.js';
 import { api } from './api.js';
 import { initUpdates, showUpdates } from './updates.js';
 import { reportBug } from './about.js';
+import { showKits } from './kits.js';
 
 /** Register new themes here after adding their variable block to css/themes.css. */
 const THEMES = [
@@ -309,6 +310,7 @@ function initWindow() {
     syncExec();
     $('#set-about-line').textContent = `Kadhai ${state.app.version ?? ''}${state.app.mock ? ', demo mode' : ''}. Look, text size, animations and sound are kept in this browser; the crew settings are kept by Kadhai for every window.`;
     showUpdates();
+    showKits(() => dialog.close());
     if (!dialog.open) dialog.showModal();
     body.scrollTop = 0;
     markInView();
