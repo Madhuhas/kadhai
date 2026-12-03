@@ -244,7 +244,7 @@ const countryOf = (name) => {
   return COUNTRIES[c] ? c : '';
 };
 const KNOWN_WHERE = [...new Set([...Object.keys(COUNTRIES), ...Object.keys(COUNTRY_NAMES), ...Object.values(REGIONS).flat()])].sort((a, b) => b.length - a.length);
-const KNOWN_RE = new RegExp(`(?<![\\w.])(${KNOWN_WHERE.map((w) => w.replace(/[.]/g, '\\.')).join('|')})(?![\\w])`, 'gi');
+const KNOWN_RE = new RegExp(`(?<![\\w.])(${KNOWN_WHERE.map((w) => w.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|')})(?![\\w])`, 'gi');
 
 /**
  * A remote job that names where it is open, none of which is where the person is. `restrictions` is a
