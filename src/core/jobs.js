@@ -100,7 +100,7 @@ const safeUrl = (u) => {
 // How senior a title or a person is. Only the two ends are told apart: "mid" filters nothing.
 const SENIOR = /\b(senior|sr\.?|lead|principal|staff|head of|director|vp)\b/i;
 const JUNIOR = /\b(junior|jr\.?|associate|intern|internship|entry[- ]level|graduate|grad|trainee|fresher|apprentice)\b/i;
-const NOT_A_PLACE = new Set(['open', 'to', 'remote', 'relocation', 'relocate', 'hybrid', 'onsite', 'on-site', 'ok', 'okay', 'only', 'preferred', 'willing', 'is', 'fine', 'also']);
+const NOT_A_PLACE = new Set(['open', 'to', 'remote', 'relocation', 'relocate', 'hybrid', 'onsite', 'on-site', 'ok', 'okay', 'only', 'preferred', 'willing', 'is', 'fine', 'also', 'welcome', 'possible', 'friendly']);
 const levelOf = (text) => (JUNIOR.test(text) ? 'junior' : SENIOR.test(text) ? 'senior' : '');
 const SKILLS_MAX = 40;
 
@@ -148,8 +148,10 @@ export function profileFrom(text = '') {
     .filter((s) => s.length >= 1 && s.length <= 30 && /\w/.test(s));
   const where = /^[ \t]*[-*]?[ \t]*Location[^:\n]*:[ \t]*(.*)$/im.exec(profile)?.[1]?.trim() ?? '';
   const places = where
+    // "Lisbon, Portugal (remote welcome)": brackets say how, not where (remote is read from the whole line).
+    .replace(/\([^()]*\)/g, ' ')
     .split(/[,;/]+|\band\b|\bor\b/i)
-    // "Hyderabad (remote ok)" -> "Hyderabad": whole words that say how, not where, are left out.
+    // "Hyderabad remote ok" -> "Hyderabad": whole words that say how, not where, are left out.
     .map((p) => p.split(/[\s()]+/).filter((w) => w && !NOT_A_PLACE.has(w.toLowerCase())).join(' '))
     .filter((p) => p.length >= 2 && p.length <= 40);
   const said = /^[ \t]*[-*]?[ \t]*Level\s*:[ \t]*(.*)$/im.exec(profile)?.[1] ?? '';

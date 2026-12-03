@@ -191,6 +191,9 @@ Location (and remote / relocation): Hyderabad, India; remote ok
   assert.deepEqual(me.skills, ['JavaScript', 'TypeScript', 'Go', 'React', 'Node.js', 'C++']);
   assert.deepEqual(me.places, ['Hyderabad', 'India']);
   assert.equal(me.remote, true);
+  const lisbon = profileFrom('Location: Lisbon, Portugal (remote welcome)\n');
+  assert.deepEqual(lisbon.places, ['Lisbon', 'Portugal']);
+  assert.equal(lisbon.remote, true);
   assert.equal(me.level, 'junior');
   assert.equal(misfit({ title: 'Senior React Developer', where: 'Remote' }, me), 'level');
   assert.equal(misfit({ title: 'React Developer', where: 'Berlin, Germany' }, me), 'place');

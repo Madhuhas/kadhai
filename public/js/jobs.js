@@ -169,7 +169,7 @@ function jobRow(job) {
     h('label', { class: 'job-pick' }, box),
     h('div', { class: 'job-main' },
       h('div', { class: 'job-title' }, job.role || job.title),
-      h('div', { class: 'muted job-meta' }, [where, job.source].filter(Boolean).join(' | ')),
+      h('div', { class: 'muted job-meta' }, [where, job.source].filter(Boolean).join(' · ')),
       ...(job.fits.length ? [h('div', { class: 'job-fits' }, h('span', { class: 'muted' }, 'fits:'), ...job.fits.map((f) => h('span', { class: 'badge' }, f)))] : []),
       ...(job.note ? [h('div', { class: `job-note ${/^applied/.test(job.note) ? 'ok' : /^needs/.test(job.note) ? 'warn' : 'err'}` }, job.note)] : []),
       ...(!job.done && job.how === 'none' ? [h('div', { class: 'muted job-note' }, 'Apply from the post itself, then press I applied.')] : [])),
