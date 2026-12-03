@@ -39,11 +39,15 @@ const STATUSES = ['to apply', 'applied', 'confirm on Tsenta', 'interview', 'offe
 const howOf = ({ key, url }) => (key.startsWith('tsenta:') ? 'tsenta' : key.startsWith('hn:') || !url ? 'none' : 'link');
 
 // Checked live 2026-11-01 (job-alerts) and 2026-12-02 (HN's whoishiring account via Algolia).
-export const FEEDS = [
-  { id: 'wwr', label: 'We Work Remotely', url: 'https://weworkremotely.com/remote-jobs.rss' },
-  { id: 'himalayas', label: 'Himalayas', url: 'https://himalayas.app/jobs/rss' },
-  { id: 'jobicy', label: 'Jobicy', url: 'https://jobicy.com/feed/job_feed' },
-];
+// We Work Remotely has no search: its feed (the newest postings) is filtered on titles.
+export const FEEDS = [{ id: 'wwr', label: 'We Work Remotely', url: 'https://weworkremotely.com/remote-jobs.rss' }];
+// Searched by the profile's roles. Both free and keyless, from their own docs and checked live 2026-12-03:
+// Jobicy (jobicy.com/jobs-rss-feed: credit Jobicy, keep its URL; at most hourly syncs) and Himalayas
+// (himalayas.app/docs/remote-jobs-api: credit Himalayas, use applicationLink as it is, call from a server).
+// Each job line names its source and links to the listing, which is the credit both ask for.
+const JOBICY_API = 'https://jobicy.com/api/jobs';
+const HIMALAYAS_SEARCH = 'https://himalayas.app/jobs/api/search';
+const SEARCHED = ['Jobicy', 'Himalayas'];
 const HN_SEARCH = 'https://hn.algolia.com/api/v1';
 const TSENTA_FIND = 'tsenta__get-job-recommendations';
 const TSENTA_APPLY = 'tsenta__apply-to-job';
@@ -204,9 +208,61 @@ export function misfit(job, me) {
   if (me.level === 'junior' && SENIOR.test(title) && !JUNIOR.test(title)) return 'level';
   if (me.level === 'senior' && JUNIOR.test(title)) return 'level';
   const where = String(job.where ?? '').toLowerCase();
-  // Remote work is open to anyone who did not ask otherwise; most of these boards are remote-only.
-  if (!where || me.anywhere || !me.places.length || /remote|anywhere|worldwide/.test(where)) return '';
+  if (!where || me.anywhere) return '';
+  // Remote, but often only from some countries ("Remote (US)", Himalayas' country list).
+  if (/remote|anywhere|worldwide/.test(where)) return remoteElsewhere(job.restrictions ?? where, me.places) ? 'place' : '';
+  if (!me.places.length) return '';
   return me.places.some((p) => where.includes(p.toLowerCase())) ? '' : 'place';
+}
+
+// Where a remote job may be open, by country, with the regions boards use for them. Only what is
+// named here is judged: a restriction Kadhai does not know never hides a job.
+const REGIONS = {
+  europe: ['europe', 'eu', 'emea', 'eea'],
+  americas: ['americas', 'north america'],
+  latam: ['latam', 'latin america', 'south america', 'americas'],
+  apac: ['apac', 'asia', 'asia pacific', 'south asia', 'southeast asia'],
+  mena: ['emea', 'middle east', 'mena'],
+  africa: ['emea', 'africa'],
+  oceania: ['apac', 'oceania'],
+};
+const COUNTRIES = {
+  'united states': 'americas', canada: 'americas', mexico: 'latam', brazil: 'latam', argentina: 'latam', colombia: 'latam', chile: 'latam', peru: 'latam',
+  'united kingdom': 'europe', ireland: 'europe', germany: 'europe', france: 'europe', spain: 'europe', portugal: 'europe', italy: 'europe', netherlands: 'europe',
+  belgium: 'europe', switzerland: 'europe', austria: 'europe', poland: 'europe', sweden: 'europe', norway: 'europe', denmark: 'europe', finland: 'europe',
+  czechia: 'europe', romania: 'europe', ukraine: 'europe', greece: 'europe', hungary: 'europe', bulgaria: 'europe', serbia: 'europe', croatia: 'europe',
+  turkey: 'mena', israel: 'mena', egypt: 'mena', 'united arab emirates': 'mena', 'saudi arabia': 'mena', qatar: 'mena', morocco: 'mena',
+  nigeria: 'africa', kenya: 'africa', ghana: 'africa', 'south africa': 'africa',
+  india: 'apac', pakistan: 'apac', bangladesh: 'apac', 'sri lanka': 'apac', nepal: 'apac', singapore: 'apac', malaysia: 'apac', indonesia: 'apac',
+  philippines: 'apac', vietnam: 'apac', thailand: 'apac', japan: 'apac', 'south korea': 'apac', china: 'apac', 'hong kong': 'apac', taiwan: 'apac',
+  australia: 'oceania', 'new zealand': 'oceania',
+};
+const COUNTRY_NAMES = { usa: 'united states', us: 'united states', 'u.s.': 'united states', 'united states of america': 'united states', america: 'united states', uk: 'united kingdom', 'great britain': 'united kingdom', britain: 'united kingdom', england: 'united kingdom', uae: 'united arab emirates', 'czech republic': 'czechia', korea: 'south korea' };
+const countryOf = (name) => {
+  const n = String(name).toLowerCase().trim();
+  const c = COUNTRY_NAMES[n] ?? n;
+  return COUNTRIES[c] ? c : '';
+};
+const KNOWN_WHERE = [...new Set([...Object.keys(COUNTRIES), ...Object.keys(COUNTRY_NAMES), ...Object.values(REGIONS).flat()])].sort((a, b) => b.length - a.length);
+const KNOWN_RE = new RegExp(`(?<![\\w.])(${KNOWN_WHERE.map((w) => w.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|')})(?![\\w])`, 'gi');
+
+/**
+ * A remote job that names where it is open, none of which is where the person is. `restrictions` is a
+ * list of countries (Himalayas: empty means worldwide) or the job's place text ("Remote (US)").
+ * The person must name a known country in their Location, or nothing is judged.
+ */
+export function remoteElsewhere(restrictions, places) {
+  const mine = places.map(countryOf).filter(Boolean);
+  if (!mine.length) return false;
+  const reach = new Set(mine.flatMap((c) => [c, ...REGIONS[COUNTRIES[c]]]));
+  let named;
+  if (Array.isArray(restrictions)) named = restrictions.map((r) => countryOf(r) || String(r).toLowerCase());
+  else {
+    if (/anywhere|worldwide|global/i.test(restrictions)) return false;
+    named = [...String(restrictions).matchAll(KNOWN_RE)].map((m) => countryOf(m[1]) || m[1].toLowerCase());
+  }
+  if (!named.length) return false;
+  return !named.some((n) => reach.has(n));
 }
 
 /** The profile's skills a posting names, best known first (the order the person wrote them). */
@@ -370,7 +426,7 @@ export class Jobs {
 
   /** What the dashboard shows before it asks: the sources, and whether Tsenta is connected. */
   status() {
-    return { file: FOUND_FILE, tsenta: this.#has(TSENTA_APPLY), sources: [...(this.#has(TSENTA_FIND) ? ['Tsenta'] : []), ...FEEDS.map((f) => f.label), 'Hacker News: Who is hiring'] };
+    return { file: FOUND_FILE, tsenta: this.#has(TSENTA_APPLY), sources: [...(this.#has(TSENTA_FIND) ? ['Tsenta'] : []), ...FEEDS.map((f) => f.label), ...SEARCHED, 'Hacker News: Who is hiring'] };
   }
 
   async #tsenta(keywords) {
@@ -402,6 +458,60 @@ export class Jobs {
       });
   }
 
+  async #jobicy(keywords) {
+    if (!keywords.length) return [];
+    // tag: commas are OR, words inside one are AND (Jobicy's docs). Newest first, last 7 days.
+    const url = `${JOBICY_API}?count=50&tag=${encodeURIComponent(keywords.join(','))}`;
+    const data = await request(this.fetch, url, { name: 'Jobicy' });
+    return (data.jobs ?? [])
+      .filter((j) => matches(keywords, decodeHtml(j.jobTitle ?? '')))
+      .slice(0, PER_SOURCE)
+      .map((j) => {
+        const geo = oneLine(decodeHtml(j.jobGeo ?? ''), 60);
+        return {
+          key: `jobicy:${shortId(String(j.id ?? j.url))}`,
+          title: decodeHtml(j.jobTitle ?? ''),
+          company: decodeHtml(j.companyName ?? ''),
+          where: !geo || /anywhere/i.test(geo) ? 'Remote, anywhere' : `Remote (${geo})`,
+          source: 'Jobicy',
+          url: j.url,
+          text: `${j.jobTitle}\n${decodeHtml(withoutTags(j.jobExcerpt ?? ''))}\n${decodeHtml(withoutTags(j.jobDescription ?? '')).slice(0, 4000)}`,
+        };
+      });
+  }
+
+  async #himalayas(keywords, me = { places: [] }) {
+    const seen = new Set();
+    const jobs = [];
+    // Jobs open to where the person is, when the profile names a country (one per search, by name).
+    const country = me.places.find((p) => countryOf(p));
+    const near = country ? `&country=${encodeURIComponent(country)}` : '';
+    // One search per role (its q is free text); a page each, cached by Himalayas for an hour.
+    for (const q of keywords.slice(0, 3)) {
+      const data = await request(this.fetch, `${HIMALAYAS_SEARCH}?q=${encodeURIComponent(q)}${near}&sort=recent`, { name: 'Himalayas' });
+      for (const j of data.jobs ?? []) {
+        const id = j.guid || j.applicationLink;
+        if (!id || seen.has(id) || !matches(keywords, decodeHtml(j.title ?? ''))) continue;
+        seen.add(id);
+        const where = Array.isArray(j.locationRestrictions) ? j.locationRestrictions.map(String) : [];
+        // "Remote (India +106 more)" rather than "Remote (Albania, Algeria, Angola +104 more)".
+        const mine = where.findIndex((w) => country && countryOf(w) === countryOf(country));
+        if (mine > 0) where.unshift(...where.splice(mine, 1));
+        jobs.push({
+          key: `himalayas:${shortId(id)}`,
+          title: decodeHtml(j.title ?? ''),
+          company: decodeHtml(j.companyName ?? ''),
+          where: !where.length ? 'Remote, worldwide' : `Remote (${where.length > 3 ? `${where.slice(0, 3).join(', ')} +${where.length - 3} more` : where.join(', ')})`,
+          restrictions: where.length ? where : undefined,
+          source: 'Himalayas',
+          url: j.applicationLink || j.guid,
+          text: `${j.title}\n${decodeHtml(withoutTags(j.excerpt ?? ''))}\n${decodeHtml(withoutTags(j.description ?? '')).slice(0, 4000)}`,
+        });
+      }
+    }
+    return jobs.slice(0, PER_SOURCE);
+  }
+
   async #hackerNews(keywords) {
     const name = 'Hacker News';
     const latest = await request(this.fetch, `${HN_SEARCH}/search_by_date?tags=story,author_whoishiring&hitsPerPage=5`, { name });
@@ -411,7 +521,9 @@ export class Jobs {
     const found = await request(this.fetch, `${HN_SEARCH}/search?tags=comment,story_${encodeURIComponent(story.objectID)}&hitsPerPage=50${query}`, { name });
     return (found.hits ?? [])
       .filter((h) => String(h.parent_id) === String(story.objectID)) // top-level: one per company
-      .filter((h) => matches(keywords, h.comment_text))
+      // The role is named on the first line ("Company | Role | Place"): the rest of a post mentions
+      // all sorts of words ("data" and "analyst" in a developer's post).
+      .filter((h) => matches(keywords, decodeHtml(h.comment_text).split('\n')[0]))
       .slice(0, PER_SOURCE)
       .map((h) => {
         // The convention is "Company | Role | Place | ...", on the first line.
@@ -441,6 +553,8 @@ export class Jobs {
       const tasks = [
         ['Tsenta', () => this.#tsenta(keywords)],
         ...FEEDS.map((feed) => [feed.label, () => this.#feed(feed, keywords)]),
+        ['Jobicy', () => this.#jobicy(keywords)],
+        ['Himalayas', () => this.#himalayas(keywords, me)],
         ['Hacker News: Who is hiring', () => this.#hackerNews(keywords)],
       ];
       const results = await Promise.all(tasks.map(async ([label, run]) => {

@@ -1,4 +1,4 @@
-import { JOB_HUNT } from './jobHunt.js';
+import { AD_PASTED, JOB_HUNT } from './jobHunt.js';
 
 /**
  * Project kits: ready-made starting points (files, flows, a hired agent) set up in the open folder from
@@ -9,6 +9,26 @@ import { JOB_HUNT } from './jobHunt.js';
 export const KITS = [JOB_HUNT];
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+
+/**
+ * Put right what an earlier version of a kit saved wrongly, on every start. Job hunt 1.0.0-beta.7: the
+ * Tailor on save filter skipped a job ad pasted below the template's line, as jd.md asks. Only that exact
+ * filter is changed; a flow the person edited is left alone. Returns the names of the flows repaired.
+ */
+export async function repairKits(flows) {
+  const repaired = [];
+  if (!flows?.enabled) return repaired;
+  for (const flow of flows.list()) {
+    const old = flow.nodes?.find((n) => n.type === 'filter' && n.name === 'Ad pasted?' && n.config?.conditions?.length === 1 &&
+      n.config.conditions[0].op === 'not_contains' && n.config.conditions[0].value === 'Paste the job ad below this line');
+    if (!old) continue;
+    const { id, name, description, tags, onFail, nodes, edges } = flow;
+    const fixed = nodes.map((n) => (n === old ? { ...n, config: { ...n.config, conditions: AD_PASTED, combine: 'or' } } : n));
+    await flows.save({ name, description, tags, onFail, nodes: fixed, edges }, id);
+    repaired.push(name);
+  }
+  return repaired;
+}
 
 /** What the browser sees: no file contents, no functions. */
 export function kitList() {

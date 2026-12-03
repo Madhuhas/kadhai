@@ -70,7 +70,8 @@ export function tableToXlsx(md, { sheet = 'Sheet1' } = {}) {
   const cells = rows.map((row, r) =>
     Array.from({ length: width }, (_, c) => {
       const raw = row[c] ?? '';
-      const link = /^\[([^\]]*)\]\(((?:https?:|mailto:)[^)\s]+)\)$/.exec(raw);
+      // [text](https://...), or a bare web address (agents often write the link that way).
+      const link = /^\[([^\]]*)\]\(((?:https?:|mailto:)[^)\s]+)\)$/.exec(raw) ?? (/^https?:\/\/\S+$/i.test(raw) ? [raw, 'link', raw] : null);
       const text = plain(link ? link[1] || link[2] : raw);
       widths[c] = Math.min(60, Math.max(widths[c], text.length + 2));
       const ref = `${column(c)}${r + 1}`;

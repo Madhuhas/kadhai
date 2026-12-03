@@ -34,7 +34,7 @@ import { importSkill } from './skillImport.js';
 import { agentDraftSystem, agentDraftUser, shapeAgentDraft, AGENT_DRAFT_INPUT_CHARS } from './agentDraft.js';
 import { extractJson } from './parse.js';
 import { McpHub } from '../protocols/mcpClient.js';
-import { kitList, applyKit } from './kits/index.js';
+import { kitList, applyKit, repairKits } from './kits/index.js';
 import { Jobs } from './jobs.js';
 
 /**
@@ -186,6 +186,11 @@ export async function createEngine(overrides = {}) {
     now: overrides.now,
   });
   await flows.init();
+  try {
+    for (const name of await repairKits(flows)) log.info(`Flow "${name}" repaired: it now starts when a job ad is pasted below the line in jd.md`);
+  } catch (err) {
+    log.warn(`Could not repair a project kit's flow: ${err.message}`);
+  }
 
   // Tasks that arrive from outside the dashboard. They go through the same door as typed ones.
   const triggers = new Triggers({

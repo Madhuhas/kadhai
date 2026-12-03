@@ -274,7 +274,8 @@ function applicationsView() {
       input.onchange = () => save(row, 'Next step', input.value, input);
       return h('td', null, input);
     }
-    const link = /^\[([^\]]*)\]\((https?:[^)\s]+)\)$/.exec(text);
+    // [text](https://...), or a bare web address (agents often write the link that way).
+    const link = /^\[([^\]]*)\]\((https?:[^)\s]+)\)$/.exec(text) ?? (/^https?:\/\/\S+$/i.test(text) ? [text, 'link', text] : null);
     if (link) return h('td', null, h('a', { href: link[2], target: '_blank', rel: 'noopener noreferrer' }, `${link[1] || 'link'} ↗`));
     return h('td', null, text.replace(/\*\*/g, ''));
   };

@@ -6,7 +6,36 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 import { createEngine } from '../src/core/engine.js';
-import { KITS, kitList } from '../src/core/kits/index.js';
+import { KITS, kitList, repairKits } from '../src/core/kits/index.js';
+import { AD_PASTED, AD_PASTED_V1 } from '../src/core/kits/jobHunt.js';
+import { test as condition } from '../src/core/flowData.js';
+
+test('Tailor on save starts for an ad pasted below the line, as jd.md asks, and not for the template', async (t) => {
+  const template = KITS[0].files['jd.md'];
+  const pasted = (ad) => AD_PASTED.some((c) => condition(c, { node: () => ad }));
+  assert.equal(pasted(template), false, 'the template alone costs no tokens');
+  assert.equal(pasted(`${template.replace('Company:', 'Company: Northwind')}\n`), false, 'filling the header is not an ad');
+  assert.equal(pasted(`${template}\nData Analyst (Remote)\nWe need SQL.\n`), true, 'pasted below the line: what the file says to do');
+  assert.equal(pasted('Company: Northwind\nRole: Analyst\n\nData Analyst (Remote)'), true, 'the template replaced altogether');
+  // What a real save found: the first version's filter stopped exactly that paste.
+  assert.equal(AD_PASTED_V1.some((c) => condition(c, { node: () => `${template}\nData Analyst` })), false);
+
+  // A folder set up with the first version gets its flow put right on start; an edited one is left alone.
+  const dir = await tmpDir('kit-repair');
+  const engine = await createEngine({ workspaceDir: path.join(dir, 'ws'), agentsFile: path.join(dir, 'agents.json'), flowsFile: path.join(dir, 'flows.json'), mock: true, mcp: false, limits: { execMode: 'off' } });
+  t.after(() => engine.close());
+  await engine.kits.apply('job-hunt');
+  const tailor = () => engine.flows.list().find((f) => f.name === 'Tailor on save');
+  const old = tailor();
+  const back = old.nodes.map((n) => (n.name === 'Ad pasted?' ? { ...n, config: { ...n.config, conditions: AD_PASTED_V1, combine: 'and' } } : n));
+  await engine.flows.save({ name: old.name, description: old.description, tags: old.tags, onFail: old.onFail, nodes: back, edges: old.edges }, old.id);
+  assert.deepEqual(await repairKits(engine.flows), ['Tailor on save']);
+  const filter = tailor().nodes.find((n) => n.name === 'Ad pasted?');
+  assert.equal(filter.config.combine, 'or');
+  assert.deepEqual(filter.config.conditions.map((c) => c.op), ['matches', 'not_contains']);
+  assert.equal(tailor().enabled, true, 'still switched on');
+  assert.deepEqual(await repairKits(engine.flows), [], 'once only');
+});
 import { RESUME_VIEWER } from '../src/core/kits/resumeViewer.js';
 import { Toolbox } from '../src/core/connectors/google.js';
 import { keywordsFrom, profileFrom, misfit, skillsIn } from '../src/core/jobs.js';
@@ -19,6 +48,19 @@ test('a tracker cell reads back as written: bars, backslashes, and a path left a
   // Written by hand: a lone backslash stays, an escaped bar is one cell.
   assert.deepEqual(tableRows('| C:\\path | a \\| b | |')[0], ['C:\\path', 'a | b', '']);
   assert.deepEqual(tableRows('| a | b |\n|---|---|\n| 1 | 2 |'), [['a', 'b'], ['1', '2']]);
+});
+
+test('the Excel copy links a bare web address as well as [link](...), as agents write both', async () => {
+  const { tableToXlsx } = await import('../src/core/xlsx.js');
+  const { inflateRawSync } = await import('node:zlib');
+  const bytes = tableToXlsx('| Company | Link |\n|---|---|\n| A | https://example.com/a |\n| B | [link](https://example.com/b) |\n| C | not a link |\n');
+  // Find the sheet in the zip by its name and inflate it.
+  const at = bytes.indexOf(Buffer.from('xl/worksheets/sheet1.xml'));
+  const size = bytes.readUInt32LE(at - 12);
+  const sheet = inflateRawSync(bytes.subarray(at + 24, at + 24 + size)).toString();
+  assert.match(sheet, /HYPERLINK\(&quot;https:\/\/example\.com\/a&quot;,&quot;link&quot;\)/);
+  assert.match(sheet, /HYPERLINK\(&quot;https:\/\/example\.com\/b&quot;,&quot;link&quot;\)/);
+  assert.doesNotMatch(sheet, /HYPERLINK\([^)]*not a link/);
 });
 
 const tmpDir = (name) => fs.mkdtemp(path.join(os.tmpdir(), `kadhai-${name}-`));
@@ -126,7 +168,12 @@ function jobFetch() {
     asked.push(url);
     const ok = (body, type) => ({ ok: true, status: 200, headers: new Headers({ 'content-type': type }), text: async () => body });
     if (url.includes('weworkremotely')) return ok(rss([['Acme: Senior React Developer', 'https://weworkremotely.com/remote-jobs/acme-react'], ['Acme: Account Executive', 'https://weworkremotely.com/remote-jobs/acme-ae']]), 'application/rss+xml');
-    if (url.includes('himalayas')) return ok(rss([['React Engineer', 'https://himalayas.app/jobs/react-engineer']]), 'application/rss+xml');
+    if (url.startsWith('https://himalayas.app/jobs/api/search?q=')) {
+      return ok(JSON.stringify({ totalCount: 2, jobs: [
+        { title: 'React Engineer', companyName: 'Hooli', locationRestrictions: [], guid: 'https://himalayas.app/companies/hooli/jobs/react-engineer', applicationLink: 'https://himalayas.app/companies/hooli/jobs/react-engineer?utm_source=api', excerpt: 'We need an engineer' },
+        { title: 'Data Analyst', companyName: 'Hooli', locationRestrictions: [], guid: 'https://himalayas.app/companies/hooli/jobs/data-analyst', applicationLink: 'https://himalayas.app/companies/hooli/jobs/data-analyst' },
+      ] }), 'application/json');
+    }
     if (url.includes('jobicy')) return { ok: false, status: 503, headers: new Headers(), text: async () => 'down' };
     if (url.includes('search_by_date')) return ok(JSON.stringify({ hits: [{ objectID: '900', title: 'Ask HN: Who is hiring? (December 2026)' }] }), 'application/json');
     if (url.includes('story_900')) {
@@ -170,7 +217,9 @@ test('find jobs: every source into jobs/found.md, matched on the keywords, each 
   assert.deepEqual(keywordsFrom('', '# Profile\n\n## Target roles\n<!-- what you want -->\n- React developer\n- frontend\n\n## Experience\n- x'), ['react developer', 'frontend'], 'from profile.md when none are given');
   assert.deepEqual(keywordsFrom('React, react | Go', ''), ['react', 'go']);
   const first = await engine.jobs.find({ keywords: 'react' });
-  assert.deepEqual(first.sources.map((s) => [s.label, s.count, Boolean(s.error)]), [['Tsenta', 1, false], ['We Work Remotely', 1, false], ['Himalayas', 1, false], ['Jobicy', 0, true], ['Hacker News: Who is hiring', 1, false]]);
+  assert.deepEqual(first.sources.map((s) => [s.label, s.count, Boolean(s.error)]), [['Tsenta', 1, false], ['We Work Remotely', 1, false], ['Jobicy', 0, true], ['Himalayas', 1, false], ['Hacker News: Who is hiring', 1, false]]);
+  assert.ok(asked.some((u) => u === 'https://jobicy.com/api/jobs?count=50&tag=react'), 'Jobicy is searched for the roles');
+  assert.ok(asked.some((u) => u === 'https://himalayas.app/jobs/api/search?q=react&sort=recent'), 'so is Himalayas');
   assert.deepEqual(tsenta.calls.at(-1), ['tsenta__get-job-recommendations', { limit: 15, datePosted: '7d', search: 'react' }]);
   const text = (await engine.workspace.readFile('jobs/found.md')).content;
   assert.match(text, /^# Jobs found/);
@@ -208,7 +257,16 @@ Location (and remote / relocation): Hyderabad, India; remote ok
   assert.equal(misfit({ title: 'Senior React Developer', where: 'Remote' }, me), 'level');
   assert.equal(misfit({ title: 'React Developer', where: 'Berlin, Germany' }, me), 'place');
   assert.equal(misfit({ title: 'React Developer', where: 'Hyderabad' }, me), '');
-  assert.equal(misfit({ title: 'React Developer', where: 'Remote (EU)' }, me), '');
+  // Remote, but only from somewhere else: someone in India cannot take it.
+  assert.equal(misfit({ title: 'React Developer', where: 'Remote (EU)' }, me), 'place');
+  assert.equal(misfit({ title: 'React Developer', where: 'REMOTE (US), Full-time' }, me), 'place');
+  assert.equal(misfit({ title: 'React Developer', where: 'Remote (APAC)' }, me), '');
+  assert.equal(misfit({ title: 'React Developer', where: 'Remote, worldwide' }, me), '');
+  assert.equal(misfit({ title: 'React Developer', where: 'Remote (Mars Colony)' }, me), '', 'a place Kadhai does not know never hides a job');
+  assert.equal(misfit({ title: 'React Developer', where: 'Remote (India, United States)', restrictions: ['India', 'United States'] }, me), '');
+  assert.equal(misfit({ title: 'React Developer', where: 'Remote (Andorra)', restrictions: ['Andorra'] }, me), 'place', "Himalayas' list is the whole list");
+  assert.equal(misfit({ title: 'React Developer', where: 'Remote (USA)' }, { ...me, places: ['Austin', 'USA'] }), '');
+  assert.equal(misfit({ title: 'React Developer', where: 'Remote (EU)' }, { ...me, places: ['Austin'] }), '', 'no country named: nothing is judged');
   assert.equal(misfit({ title: 'React Developer', where: 'Berlin' }, { ...me, anywhere: true }), '', 'someone who would relocate sees every place');
   assert.deepEqual(skillsIn(me, 'Good React and C++ work, no Golang'), ['React', 'C++'], 'skills match as words');
 
