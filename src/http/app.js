@@ -327,7 +327,7 @@ export function apiRouter(engine) {
     await jobs.setApplication(i, { company: typeof req.body?.company === 'string' ? req.body.company : undefined, column, value: String(req.body?.value ?? '').slice(0, 200) });
     res.json({ ok: true });
   }));
-  api.post('/jobs/word',wrap(async (_req, res) => res.json(await jobs.wordFiles())));
+  api.post('/jobs/word', wrap(async (_req, res) => res.json(await jobs.wordFiles())));
   api.post('/jobs/apply', wrap(async (req, res) => res.json(await jobs.apply(Array.isArray(req.body?.keys) ? req.body.keys.slice(0, 50) : []))));
 
   api.get('/skills', (_req, res) => res.json(skills.list()));

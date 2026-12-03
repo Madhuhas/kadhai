@@ -349,3 +349,27 @@ test('jobs window: one look at everything, ticking, "I applied" and the tracker 
   await assert.rejects(jobs.setApplication(0, { company: 'Someone else', column: 'Status', value: 'offer' }), /changed meanwhile/);
   assert.ok(board.applications.statuses.includes('offer'));
 });
+
+test('jobs window: the Excel copy follows its own changes, a bar inside a cell survives, and only web links count', async (t) => {
+  const dir = await tmpDir('jobs-audit');
+  const engine = await createEngine({ workspaceDir: path.join(dir, 'ws'), mock: true, mcp: false, agentsFile: path.join(dir, 'agents.json'), wordDelayMs: 20, now: () => new Date(2026, 11, 3, 9) });
+  t.after(() => engine.close());
+  const ws = engine.workspace;
+  const settle = () => new Promise((r) => setTimeout(r, 150));
+  const { readDocument } = await import('../src/core/fileText.js');
+  await ws.writeFile('resume.html', '<!DOCTYPE html>', { owner: 'test' });
+  await ws.writeFile('applications.md', '| Date | Company | Role | Link | Status | Next step |\n|---|---|---|---|---|---|\n| 2026-12-01 | Foo \\| Bar Ltd | Dev | - | applied | - |\n', { owner: 'test' });
+  await settle();
+  await engine.jobs.setApplication(0, { company: 'Foo | Bar Ltd', column: 'Status', value: 'interview' });
+  await settle();
+  const md = (await ws.readFile('applications.md')).content;
+  assert.match(md, /\| 2026-12-01 \| Foo \\\| Bar Ltd \| Dev \| - \| interview \| - \|/, 'the escaped bar is escaped again');
+  const sheet = readDocument('a.xlsx', await fs.readFile(path.join(dir, 'ws', 'applications.xlsx'))).text;
+  assert.match(sheet, /Foo \| Bar Ltd\tDev\t-\tinterview/, 'the copy follows a change made by the jobs window itself');
+
+  // A link that is not a web address is not a link, whoever wrote the file.
+  await ws.writeFile('jobs/found.md', '## 2026-12-03\n\n- [ ] **X** - Y | Remote | Feed [link](javascript:alert(1)) `job:wwr:x1`\n', { owner: 'commis' });
+  const [job] = (await engine.jobs.board()).jobs;
+  assert.equal(job.url, '');
+  assert.equal(job.how, 'none');
+});

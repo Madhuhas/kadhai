@@ -51,10 +51,11 @@ const TSENTA_DESCRIBE = 'tsenta__fetch-job-description';
 
 const HEADER = `# Jobs found
 
-Tick a job (\`[x]\`) and press **Apply to ticked** (the command palette, or Settings > projects): Kadhai shows you
-the list and applies through Tsenta only after you say yes. Each application uses one of your Tsenta
-applications. Hacker News posts say how to apply in the post itself. **Find jobs** adds new postings at the
-bottom; nothing here is ever removed for you.
+The **jobs** window (in Kadhai's taskbar) shows this list: tick the jobs you want and press **Apply to
+selected**. Kadhai shows you the list and applies through Tsenta only after you say yes; each application
+uses one of your Tsenta applications. Applied on a company's own site? Press **I applied**. Hacker News
+posts say how to apply in the post itself. **Find jobs** adds new postings at the bottom; nothing here is
+ever removed for you.
 
 `;
 
@@ -89,7 +90,8 @@ const decodeHtml = (s) =>
 const safeUrl = (u) => {
   try {
     const url = new URL(String(u ?? ''));
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href.replace(/[()\s]/g, encodeURIComponent) : '';
+    // Brackets would end the Markdown link and a bar would split a table cell: both percent-encoded.
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href.replace(/[()\s|]/g, encodeURIComponent) : '';
   } catch {
     return '';
   }
@@ -245,7 +247,8 @@ export function parseFound(text) {
         key: m[3],
         ticked: m[1].toLowerCase() === 'x',
         done: /->\s*(applied|not applied|needs)/i.test(m[4]),
-        url: /\[link\]\(([^)\s]+)\)/.exec(m[2])?.[1] ?? '',
+        // The file may be written by anyone (an agent too): only a web address counts as the job's link.
+        url: /\[link\]\((https?:\/\/[^)\s]+)\)/i.exec(m[2])?.[1] ?? '',
         title: m[2].replace(/\[link\]\([^)]*\)/, '').replace(/\*\*/g, '').replace(/\s+\|\s*$/, '').trim(),
         role: /\*\*(.+?)\*\*/.exec(m[2])?.[1] ?? '',
         company: /\*\*.+?\*\* - ([^|]+?)\s*(\||$)/.exec(m[2])?.[1] ?? '',
@@ -282,9 +285,10 @@ export class Jobs {
     this.now = now;
     this.busy = false;
     this.wordDelayMs = wordDelayMs;
-    // A resume or cover letter saved by anyone (a cook, the editor, another program) gets its Word file.
+    // A resume or cover letter saved by anyone (a cook, the editor, another program, this class when it
+    // adds a tracker row) gets its copy. No loop is possible: the copies are .docx and .xlsx, never .md.
     this.#unsubscribe = bus?.subscribe(({ type, data }) => {
-      if (type === 'fs:write' && !data?.deleted && data?.owner !== OWNER) this.#queueWord([data.path]);
+      if (type === 'fs:write' && !data?.deleted) this.#queueWord([data.path]);
       else if (type === 'fs:change') this.#queueWord(data?.paths ?? []);
     }) ?? null;
   }
@@ -535,11 +539,14 @@ export class Jobs {
     if (company !== undefined && (cells[head.findIndex((h) => /company/i.test(h))] ?? '') !== company) throw fail('applications.md changed meanwhile: look again', 409);
     while (cells.length < head.length) cells.push('');
     cells[col] = oneLine(value, 120) || '-';
-    lines[row[1]] = `| ${cells.join(' | ')} |`;
+    // tableRows unescaped "\|" inside cells: escape it again, or the row would gain columns.
+    lines[row[1]] = `| ${cells.map((c) => c.replace(/\|/g, '\\|')).join(' | ')} |`;
     await this.workspace.writeFile(TRACKER, lines.join(text.includes('\r\n') ? '\r\n' : '\n'), { owner: OWNER });
   }
 
   async #edit(key, change) {
+    // Find jobs and Apply rewrite the file from what they read: a tick made meanwhile would be lost.
+    if (this.busy) throw fail('Kadhai is finding or applying right now - try again in a moment', 409);
     const text = await this.#read();
     const job = parseFound(text).find((j) => j.key === key);
     if (!job) throw fail('That job is not in jobs/found.md any more', 404);

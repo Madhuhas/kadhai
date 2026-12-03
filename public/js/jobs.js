@@ -148,7 +148,7 @@ function jobRow(job) {
     }
   };
   const actions = [];
-  if (job.url) actions.push(h('a', { class: 'btn sm', href: job.url, target: '_blank', rel: 'noopener noreferrer', title: 'Open the posting in your browser' }, 'open ↗'));
+  if (/^https?:\/\//i.test(job.url)) actions.push(h('a', { class: 'btn sm', href: job.url, target: '_blank', rel: 'noopener noreferrer', title: 'Open the posting in your browser' }, 'open ↗'));
   if (!job.done) {
     const mine = h('button', { class: 'btn sm', type: 'button', disabled: busy, title: 'You applied on the company\'s own site: mark it and add it to your applications' }, 'I applied');
     mine.onclick = async () => {
