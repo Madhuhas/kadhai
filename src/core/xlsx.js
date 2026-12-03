@@ -20,6 +20,27 @@ const xml = (s) =>
 const MAX_ROWS = 5000;
 const MAX_COLS = 26;
 
+/**
+ * One table line's cells. A bar splits cells unless escaped (\|), and \\ is one backslash, so
+ * escapeCell(text) always reads back as text. Any other backslash is kept as written (C:\path).
+ */
+function cellsOf(line) {
+  const parts = [''];
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '\\' && (line[i + 1] === '|' || line[i + 1] === '\\')) parts[parts.length - 1] += line[++i];
+    else if (c === '|') parts.push('');
+    else parts[parts.length - 1] += c;
+  }
+  // "| a | b |": the empty text before the first bar and after the last one is not a cell.
+  const cells = parts.slice(1).map((p) => p.trim());
+  if (cells.length > 1 && cells.at(-1) === '') cells.pop();
+  return cells;
+}
+
+/** Text made safe to put in one table cell: bars and backslashes escaped, read back by tableRows. */
+export const escapeCell = (text) => String(text).replace(/[\\|]/g, '\\$&');
+
 /** The first Markdown table's rows, as arrays of cell text (the separator row left out). */
 export function tableRows(md) {
   const rows = [];
@@ -32,9 +53,7 @@ export function tableRows(md) {
     }
     started = true;
     if (/^\|[\s:|-]+\|?$/.test(line)) continue; // |---|---|
-    // Split on bars that are not escaped (\|).
-    const cells = line.replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
-    rows.push(cells.slice(0, MAX_COLS));
+    rows.push(cellsOf(line).slice(0, MAX_COLS));
     if (rows.length >= MAX_ROWS) break;
   }
   return rows;

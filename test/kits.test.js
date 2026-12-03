@@ -10,6 +10,16 @@ import { KITS, kitList } from '../src/core/kits/index.js';
 import { RESUME_VIEWER } from '../src/core/kits/resumeViewer.js';
 import { Toolbox } from '../src/core/connectors/google.js';
 import { keywordsFrom, profileFrom, misfit, skillsIn } from '../src/core/jobs.js';
+import { escapeCell, tableRows } from '../src/core/xlsx.js';
+
+test('a tracker cell reads back as written: bars, backslashes, and a path left alone', () => {
+  const texts = ['Foo | Bar', 'ends with \\', 'C:\\jobs\\cv.md', 'a \\| b', '\\\\', ''];
+  const line = `| ${texts.map(escapeCell).join(' | ')} |`;
+  assert.deepEqual(tableRows(line)[0], texts);
+  // Written by hand: a lone backslash stays, an escaped bar is one cell.
+  assert.deepEqual(tableRows('| C:\\path | a \\| b | |')[0], ['C:\\path', 'a | b', '']);
+  assert.deepEqual(tableRows('| a | b |\n|---|---|\n| 1 | 2 |'), [['a', 'b'], ['1', '2']]);
+});
 
 const tmpDir = (name) => fs.mkdtemp(path.join(os.tmpdir(), `kadhai-${name}-`));
 
