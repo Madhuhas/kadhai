@@ -197,6 +197,8 @@ export class McpHub {
             remoteName: tool.name,
             description: clip(String(tool.description ?? '').replace(/\s+/g, ' '), 140),
             params: Object.keys(tool.inputSchema?.properties ?? {}),
+            // The server's own hint; toolActs() still treats a name like "send-..." as acting.
+            ...(tool.annotations?.readOnlyHint === true ? { reads: true } : {}),
           }));
         })(),
       ]);

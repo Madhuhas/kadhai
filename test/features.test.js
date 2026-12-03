@@ -1174,7 +1174,7 @@ test('connections per agent: a cook is shown, and can call, only the connections
   const agentsFile = path.join(dir, 'agents.json');
   const tool = (name) => ({ name, description: `does ${name}`, params: ['q'] });
   const called = [];
-  const box = new Toolbox([{ tools: () => [tool('github__issues'), tool('notion__search')], call: async (name) => (called.push(name), `result of ${name}`) }]);
+  const box = new Toolbox([{ tools: () => [tool('github__list_issues'), tool('notion__search')], call: async (name) => (called.push(name), `result of ${name}`) }]);
 
   const prompts = [];
   let round = 0;
@@ -1185,7 +1185,7 @@ test('connections per agent: a cook is shown, and can call, only the connections
     if (role === 'reviewer') return reply(JSON.stringify({ verdict: 'approve', issues: [], summary: 'fine' }));
     prompts.push(`${req.messages[0].content}\n${req.messages.at(-1).content}`);
     // First it tries both tools - one it was shown, one it was not - then it writes the file.
-    if (round++ === 0) return reply('<<<TOOL github__issues>>>{"q":"1"}<<<END>>>\n<<<TOOL notion__search>>>{"q":"2"}<<<END>>>');
+    if (round++ === 0) return reply('<<<TOOL github__list_issues>>>{"q":"1"}<<<END>>>\n<<<TOOL notion__search>>>{"q":"2"}<<<END>>>');
     return reply('<<<FILE a.txt>>>\nhello\n<<<END>>>\nSUMMARY: wrote a.txt');
   };
   const options = { workspaceDir: dir, agentsFile, providers: FAKE_PROVIDER, completion, mcp: false, limits: { execMode: 'off' } };
@@ -1205,9 +1205,9 @@ test('connections per agent: a cook is shown, and can call, only the connections
 
   const result = await engine.orchestrator.start('use the tools').done;
   assert.equal(result.ok, true, result.reply);
-  assert.ok(prompts[0].includes('github__issues') && !prompts[0].includes('notion__search'), 'only the allowed connection is offered');
-  assert.deepEqual(called, ['github__issues'], 'the tool it was never given was not called, even though it asked');
-  assert.match(prompts[1], /result of github__issues/);
+  assert.ok(prompts[0].includes('github__list_issues') && !prompts[0].includes('notion__search'), 'only the allowed connection is offered');
+  assert.deepEqual(called, ['github__list_issues'], 'the tool it was never given was not called, even though it asked');
+  assert.match(prompts[1], /result of github__list_issues/);
   assert.match(prompts[1], /Cook has no access to the "notion" connection/);
   await engine.close();
 

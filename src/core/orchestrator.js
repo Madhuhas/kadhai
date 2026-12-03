@@ -7,6 +7,7 @@ import * as prompts from './prompts.js';
 import { clip, log } from './util.js';
 import { COOK_FOR_LEVEL, ESCALATION_COOK, FIX_COOK } from './crew.js';
 import { groupOf } from './connectors/google.js';
+import { toolActs } from './toolSafety.js';
 import { readDocument } from './fileText.js';
 
 /** Run errors that come from the providers (limits, budget), not from the work: never a lesson. */
@@ -1169,8 +1170,16 @@ export class Orchestrator {
         if (call.invalid) throw new Error('arguments were not valid JSON');
         // Checked here too, not only in the prompt: a model can name a tool it was never shown.
         if (!this.crew.mayUse(cook, groupOf(call.name))) throw new Error(`${this.crew.get(cook).name} has no access to the "${groupOf(call.name)}" connection`);
-        result = await this.mcp.call(call.name, call.args);
+        const tool = this.mcp.tools?.().find((t) => t.name === call.name) ?? { name: call.name };
+        // A tool that applies, sends, deletes ... acts for the operator: it waits for their OK.
+        if (toolActs(tool)) {
+          this.crew.setState(cook, 'working', `Waiting for your OK: ${clip(call.name, 60)}`);
+          result = await this.runner.action({ tool: call.name, args: call.args, owner: cook }, () => this.mcp.call(call.name, call.args), signal);
+        } else {
+          result = await this.mcp.call(call.name, call.args);
+        }
       } catch (err) {
+        if (signal.aborted) throw err;
         result = `ERROR: ${err.message}`;
       }
       this.crew.think(cook, `\n[tool] ${call.name} -> ${clip(result, 200)}\n`);

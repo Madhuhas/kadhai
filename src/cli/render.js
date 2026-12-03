@@ -83,7 +83,7 @@ export function createRenderer({ out, color = false, verbose = false, nameOf = (
         break;
       case 'exec:start':
         outputs.set(data.id, '');
-        line(`    ${c.magenta('$')} ${data.command} ${c.grey(`(${data.owner === 'user' ? 'you' : nameOf(data.owner)})`)}`);
+        line(`    ${c.magenta(data.kind === 'tool' ? '[tool]' : '$')} ${data.kind === 'tool' ? data.tool : data.command} ${c.grey(`(${data.owner === 'user' ? 'you' : nameOf(data.owner)})`)}`);
         break;
       case 'exec:output': {
         const text = (outputs.get(data.id) ?? '') + data.chunk;
@@ -95,7 +95,7 @@ export function createRenderer({ out, color = false, verbose = false, nameOf = (
         const text = outputs.get(data.id) ?? '';
         outputs.delete(data.id);
         const ok = data.code === 0;
-        line(`      ${ok ? c.green('exit 0') : c.red(`exit ${data.code}${data.timedOut ? ' (timed out)' : ''}`)}`);
+        line(`      ${data.kind === 'tool' ? (ok ? c.green('done') : c.red('failed')) : ok ? c.green('exit 0') : c.red(`exit ${data.code}${data.timedOut ? ' (timed out)' : ''}`)}`);
         if (!ok && !verbose && text.trim()) {
           for (const l of text.trimEnd().split('\n').slice(-OUTPUT_TAIL)) line(c.grey(`      ${l}`));
         }

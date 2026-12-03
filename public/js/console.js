@@ -17,7 +17,7 @@ const button = (label, cls, onclick) => h('button', { class: `btn sm ${cls}`, ty
 
 const confirmAuto = () => confirm('Let agents run shell commands on this computer without asking you first?');
 
-function buildCard({ id, command, owner, keep, url }) {
+function buildCard({ id, command, owner, keep, url, kind, tool, args }) {
   const out = h('pre', { class: 'exec-out' });
   const foot = h('span', { class: 'exec-foot' });
   const actions = h('span', { class: 'exec-actions' });
@@ -25,17 +25,34 @@ function buildCard({ id, command, owner, keep, url }) {
     'div',
     // A command run by one of the crew wears that agent's colour.
     { class: `msg exec${state.agents[owner] ? ' tinted' : ''}`, style: state.agents[owner] ? tintOf(owner) : null },
-    h('div', { class: 'exec-head' }, h('code', null, '$ ', colourLine(command)), h('span', { class: 'who' }, state.agents[owner] ? `${face(owner)} ${state.agents[owner].name}` : owner.replace(/-/g, ' ')), h('span', { class: 'spacer' }), foot, actions),
+    h('div', { class: 'exec-head' }, kind === 'tool' ? h('code', null, '[tool] ', tool || command) : h('code', null, '$ ', colourLine(command)), h('span', { class: 'who' }, state.agents[owner] ? `${face(owner)} ${state.agents[owner].name}` : owner.replace(/-/g, ' ')), h('span', { class: 'spacer' }), foot, actions),
     out,
   );
-  return { id, el, out, foot, actions, chars: 0, keep: Boolean(keep), url: url ?? null };
+  // A tool call that acts shows exactly what it will send, before you allow it.
+  if (kind === 'tool') out.textContent = args || command;
+  return { id, el, out, foot, actions, chars: 0, keep: Boolean(keep), url: url ?? null, tool: kind === 'tool' };
 }
 
 /** Move a card to one of its states. `info` is the server event or history entry. */
 function setCard(card, phase, info = {}) {
   card.actions.replaceChildren();
   card.el.classList.remove('fail', 'wait');
-  if (phase === 'request') {
+  if (phase === 'request' && card.tool) {
+    // Not a command: "Always run" (auto mode) never covers it, so it is not offered.
+    card.el.classList.add('wait');
+    card.foot.textContent = 'acts for you: needs your OK';
+    card.actions.append(
+      button('Allow', 'primary', () => act(api.execAction(card.id, 'approve'))),
+      button('Deny', 'danger', () => act(api.execAction(card.id, 'deny'))),
+    );
+  } else if (phase === 'running' && card.tool) {
+    card.foot.textContent = 'allowed, waiting for the answer…';
+  } else if (phase === 'end' && card.tool) {
+    const ok = info.code === 0;
+    if (!ok) card.el.classList.add('fail');
+    card.foot.textContent = `${ok ? 'done' : 'failed'} · ${((info.durationMs ?? 0) / 1000).toFixed(1)}s`;
+    card.out.textContent = info.output || '(no answer)';
+  } else if (phase === 'request') {
     card.el.classList.add('wait');
     card.foot.textContent = 'needs your OK';
     card.actions.append(

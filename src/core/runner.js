@@ -190,7 +190,8 @@ export class Runner {
     this.mode = mode;
     this.bus?.publish('exec:mode', { mode });
     // Switching to auto answers whatever is waiting; switching off refuses it.
-    if (mode !== 'ask') for (const id of [...this.#pending.keys()]) this.#settle(id, mode === 'auto');
+    // A tool call that acts is not a command: the command mode never answers it.
+    if (mode !== 'ask') for (const [id, p] of [...this.#pending]) if (p.request.kind !== 'tool') this.#settle(id, mode === 'auto');
   }
 
   /** Throws if this command may not run at all. Cheap and synchronous. */
@@ -209,11 +210,9 @@ export class Runner {
     return text;
   }
 
-  async #approve(request, signal) {
+  async #approve(request, signal, noOne = 'This command needs operator approval, but no dashboard is attached. Set EXEC_MODE=auto to allow it.') {
     if (this.approver) return this.approver(request, signal);
-    if (!this.interactive) {
-      throw new ExecError('This command needs operator approval, but no dashboard is attached. Set EXEC_MODE=auto to allow it.', 403);
-    }
+    if (!this.interactive) throw new ExecError(noOne, 403);
     return new Promise((resolve, reject) => {
       const onAbort = () => {
         this.#settle(request.id, false);
@@ -231,6 +230,49 @@ export class Runner {
       signal?.addEventListener('abort', onAbort, { once: true });
       this.bus?.publish('exec:request', request);
     });
+  }
+
+  /**
+   * A tool call that acts (applies, sends, deletes ...: toolActs) waits for the operator,
+   * whatever the command mode: "auto" lets commands run, not job applications or emails.
+   * It is shown like a command (exec:request, exec:start, exec:end with kind "tool"), so
+   * the chat card, the terminal, the CLI and an editor ask the same way.
+   * Resolves with what `call` returned; rejects with ExecError if it was refused.
+   */
+  async action({ tool, args = {}, owner }, call, signal) {
+    signal?.throwIfAborted();
+    let shown = '';
+    try {
+      shown = JSON.stringify(args ?? {});
+    } catch {
+      shown = '{}';
+    }
+    const info = {
+      id: crypto.randomUUID().slice(0, 8),
+      kind: 'tool',
+      tool: String(tool),
+      command: `${tool} ${shown.length > 300 ? `${shown.slice(0, 300)}...` : shown}`,
+      args: shown.length > 4000 ? `${shown.slice(0, 4000)}...` : shown,
+      owner,
+      dir: '',
+    };
+    const approved = await this.#approve(info, signal, 'This tool call acts for you and needs your OK, but no dashboard is attached to ask.');
+    if (!approved) throw new ExecError('The operator said no to this tool call', 403);
+    const started = Date.now();
+    this.bus?.publish('exec:start', info);
+    let output = '';
+    let code = 0;
+    try {
+      output = String(await call());
+      if (output.startsWith('ERROR:')) code = 1;
+      return output;
+    } catch (err) {
+      code = 1;
+      output = `ERROR: ${err.message}`;
+      throw err;
+    } finally {
+      this.bus?.publish('exec:end', { ...info, code, output: output.length > 4000 ? `${output.slice(0, 4000)}\n[cut]` : output, timedOut: false, killed: false, durationMs: Date.now() - started });
+    }
   }
 
   #settle(id, approved) {
