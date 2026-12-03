@@ -30,6 +30,16 @@ const xml = (s) =>
     // Characters XML 1.0 does not allow at all.
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '');
 
+/** Markdown without its <!-- comments -->, removed until none is left (a nested one cannot re-form one). */
+export function stripComments(text) {
+  let s = String(text ?? '');
+  for (let prev = ''; prev !== s; ) {
+    prev = s;
+    s = s.replace(/<!--[\s\S]*?-->/g, '');
+  }
+  return s.replace(/<!--[\s\S]*$/, ''); // an unclosed one hides the rest, as in HTML
+}
+
 /** A line's inline marks as runs: [{ text, bold, italic, link }]. */
 function runsOf(line) {
   const runs = [];
@@ -73,7 +83,7 @@ function body(md, links) {
   const para = (runs, { style = {}, pPr = '' } = {}) => `<w:p>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}${runs.map((r) => run(r, style)).join('')}</w:p>`;
   const out = [];
   let afterName = false;
-  for (const raw of String(md).replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)) {
+  for (const raw of stripComments(md).split(/\r?\n/)) {
     const line = raw.trimEnd();
     if (!line.trim()) continue;
     const head = /^(#{1,3})\s+(.*)$/.exec(line);

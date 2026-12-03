@@ -231,9 +231,14 @@ function renderFoot() {
     renderFoot();
   };
   const hint = !board.tsenta
-    ? 'Connect Tsenta (connect > Tsenta) to apply from here. Without it: open a job, apply on its site, then press I applied.'
+    ? 'Tsenta applies for you from here (25 applications free). Without it: open a job, apply on its site, then press I applied.'
     : picked.length ? 'You will see the list before anything is sent.' : 'Tick the jobs you want to apply to.';
-  foot.replaceChildren(h('span', { class: 'muted' }, hint), h('span', { class: 'spacer' }), apply);
+  const connect = h('button', { class: 'btn', type: 'button' }, 'Connect Tsenta');
+  connect.onclick = () => {
+    dialog().close();
+    emit('connect', 'Tsenta');
+  };
+  foot.replaceChildren(h('span', { class: 'muted' }, hint), h('span', { class: 'spacer' }), ...(board.tsenta ? [] : [connect]), apply);
 }
 
 // ---------------------------------------------------------------- the applications

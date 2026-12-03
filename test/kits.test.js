@@ -22,7 +22,7 @@ test('kits: the list carries no file contents or functions', () => {
 });
 
 test('kits: the resume viewer renders the Markdown layout and escapes what it shows', async () => {
-  const script = /<script>([\s\S]*)<\/script>/.exec(RESUME_VIEWER)[1];
+  const script = /<script>([\s\S]*)<\/script>/i.exec(RESUME_VIEWER)[1];
   assert.doesNotMatch(RESUME_VIEWER, /https?:\/\//, 'loads nothing from another host');
   const els = {};
   const el = (id) => (els[id] ??= { id, value: '', innerHTML: '' });

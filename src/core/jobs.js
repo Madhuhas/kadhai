@@ -1,7 +1,7 @@
 import { request, runService } from './services.js';
 import crypto from 'node:crypto';
 import { clip } from './util.js';
-import { markdownToDocx } from './docx.js';
+import { markdownToDocx, stripComments } from './docx.js';
 import { tableRows, tableToXlsx } from './xlsx.js';
 
 /**
@@ -67,6 +67,8 @@ const shortId = (s) => crypto.createHash('sha1').update(String(s)).digest('hex')
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 // Text from a feed goes into Markdown: no marks that would change the line's meaning.
 const oneLine = (s, n) => clip(String(s ?? '').replace(/\s+/g, ' ').replace(/[`|]/g, "'").replace(/[*[\]<>]/g, '').trim(), n);
+// HN comment HTML to plain text. "&amp;" is decoded last, so "&amp;lt;" stays the text "&lt;", and no
+// angle bracket survives at all: the result is plain text for a Markdown line, never markup.
 const decodeHtml = (s) =>
   String(s ?? '')
     .replace(/<p>/gi, '\n')
@@ -74,9 +76,9 @@ const decodeHtml = (s) =>
     .replace(/&#x([0-9a-f]+);/gi, (_, x) => String.fromCodePoint(parseInt(x, 16)))
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
     .replace(/&quot;/g, '"')
+    .replace(/&lt;|&gt;/g, '')
     .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+    .replace(/[<>]/g, '');
 const safeUrl = (u) => {
   try {
     const url = new URL(String(u ?? ''));
@@ -89,12 +91,13 @@ const safeUrl = (u) => {
 // How senior a title or a person is. Only the two ends are told apart: "mid" filters nothing.
 const SENIOR = /\b(senior|sr\.?|lead|principal|staff|head of|director|vp)\b/i;
 const JUNIOR = /\b(junior|jr\.?|associate|intern|internship|entry[- ]level|graduate|grad|trainee|fresher|apprentice)\b/i;
+const NOT_A_PLACE = new Set(['open', 'to', 'remote', 'relocation', 'relocate', 'hybrid', 'onsite', 'on-site', 'ok', 'okay', 'only', 'preferred', 'willing', 'is', 'fine', 'also']);
 const levelOf = (text) => (JUNIOR.test(text) ? 'junior' : SENIOR.test(text) ? 'senior' : '');
 const SKILLS_MAX = 40;
 
 /** The first "## ..." section whose heading names `word` ("Skills" finds "## Full Skills Inventory"), without its comments. */
 const section = (profile, word) =>
-  (new RegExp(`^##(?!#)[^\\n]*\\b${word}\\b[^\\n]*$([\\s\\S]*?)(?=^##(?!#)|(?![\\s\\S]))`, 'im').exec(String(profile))?.[1] ?? '').replace(/<!--[\s\S]*?-->/g, '');
+  stripComments(new RegExp(`^##(?!#)[^\\n]*\\b${word}\\b[^\\n]*$([\\s\\S]*?)(?=^##(?!#)|(?![\\s\\S]))`, 'im').exec(String(profile))?.[1] ?? '');
 
 const splitList = (text) => text.split(/[,\n|;]+/).map((k) => k.trim().toLowerCase()).filter((k) => k.length >= 2 && k.length <= 60);
 
@@ -137,7 +140,8 @@ export function profileFrom(text = '') {
   const where = /^[ \t]*[-*]?[ \t]*Location[^:\n]*:[ \t]*(.*)$/im.exec(profile)?.[1]?.trim() ?? '';
   const places = where
     .split(/[,;/]+|\band\b|\bor\b/i)
-    .map((p) => p.replace(/\b(open to|remote|relocation|relocate|hybrid|on-?site|ok|okay|only|preferred|willing to)\b/gi, '').replace(/[()]/g, '').trim())
+    // "Hyderabad (remote ok)" -> "Hyderabad": whole words that say how, not where, are left out.
+    .map((p) => p.split(/[\s()]+/).filter((w) => w && !NOT_A_PLACE.has(w.toLowerCase())).join(' '))
     .filter((p) => p.length >= 2 && p.length <= 40);
   const said = /^[ \t]*[-*]?[ \t]*Level\s*:[ \t]*(.*)$/im.exec(profile)?.[1] ?? '';
   return {
