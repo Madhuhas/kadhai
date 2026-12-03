@@ -2,6 +2,7 @@ import { $, h, toast } from './util.js';
 import { state, on, emit } from './store.js';
 import { api } from './api.js';
 import { JOB_STARTERS, useStarter } from './starters.js';
+import { openJobs, wordFiles } from './jobs.js';
 
 /**
  * Quick open and the command palette, one box as in VS Code:
@@ -48,6 +49,8 @@ function commands() {
     { label: 'Flame: Low (saves tokens)', run: () => setFlame('low') },
     { label: 'Flame: High (better results, more tokens)', run: () => setFlame('high') },
     { label: 'Report a bug', run: click('bug-btn') },
+    { label: 'Job hunt: Open jobs (find, apply, track applications)', run: () => openJobs() },
+    { label: 'Job hunt: Make Word files of resumes and an Excel copy of the tracker', run: () => wordFiles() },
     ...JOB_STARTERS.map((s) => ({ label: `Job hunt: ${s.label}`, run: () => useStarter(s) })),
   ];
   for (const theme of THEMES()) {

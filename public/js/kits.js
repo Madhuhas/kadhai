@@ -1,6 +1,7 @@
 import { $, h, toast } from './util.js';
 import { state, emit } from './store.js';
 import { api } from './api.js';
+import { openJobs } from './jobs.js';
 
 /**
  * Settings > projects: the project kits (src/core/kits). Setting one up adds files, flows and an agent to
@@ -55,7 +56,18 @@ function card(kit, closeSettings) {
     ),
     button,
     result,
+    ...(kit.id === 'job-hunt' ? [jobsBox(closeSettings)] : []),
   );
+}
+
+/** The Job hunt kit's daily part lives in its own window (taskbar: jobs). */
+function jobsBox(closeSettings) {
+  const open = h('button', { class: 'btn sm', type: 'button' }, 'Open the jobs window');
+  open.onclick = () => {
+    closeSettings?.();
+    openJobs();
+  };
+  return h('div', { class: 'jobs-box' }, h('div', { class: 'section-label' }, 'find, apply, track'), h('p', { class: 'muted' }, 'Find jobs that fit your profile, apply to the ones you pick, and keep track of your applications: the jobs button in the taskbar.'), open);
 }
 
 /** Fill the projects section; called each time the settings window opens. */

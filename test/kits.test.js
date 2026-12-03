@@ -8,6 +8,8 @@ import vm from 'node:vm';
 import { createEngine } from '../src/core/engine.js';
 import { KITS, kitList } from '../src/core/kits/index.js';
 import { RESUME_VIEWER } from '../src/core/kits/resumeViewer.js';
+import { Toolbox } from '../src/core/connectors/google.js';
+import { keywordsFrom, profileFrom, misfit, skillsIn } from '../src/core/jobs.js';
 
 const tmpDir = (name) => fs.mkdtemp(path.join(os.tmpdir(), `kadhai-${name}-`));
 
@@ -102,4 +104,248 @@ test('kits: job hunt sets up files, an agent and two flows, adds only, and spend
   assert.equal([...engine.crew.agents.values()].filter((a) => a.name === 'Career coach').length, 1);
 
   await assert.rejects(engine.kits.apply('nope'), /No such project kit/);
+});
+
+// ------------------------------------------------------------- find jobs, apply to the ticked ones
+
+const rss = (items) => `<?xml version="1.0"?><rss><channel>${items.map(([title, link]) => `<item><title>${title}</title><link>${link}</link><guid>${link}</guid><description>We need an engineer</description></item>`).join('')}</channel></rss>`;
+
+function jobFetch() {
+  const asked = [];
+  const fetch = async (url) => {
+    asked.push(url);
+    const ok = (body, type) => ({ ok: true, status: 200, headers: new Headers({ 'content-type': type }), text: async () => body });
+    if (url.includes('weworkremotely')) return ok(rss([['Acme: Senior React Developer', 'https://weworkremotely.com/remote-jobs/acme-react'], ['Acme: Account Executive', 'https://weworkremotely.com/remote-jobs/acme-ae']]), 'application/rss+xml');
+    if (url.includes('himalayas')) return ok(rss([['React Engineer', 'https://himalayas.app/jobs/react-engineer']]), 'application/rss+xml');
+    if (url.includes('jobicy')) return { ok: false, status: 503, headers: new Headers(), text: async () => 'down' };
+    if (url.includes('search_by_date')) return ok(JSON.stringify({ hits: [{ objectID: '900', title: 'Ask HN: Who is hiring? (December 2026)' }] }), 'application/json');
+    if (url.includes('story_900')) {
+      return ok(JSON.stringify({ hits: [
+        { objectID: '901', parent_id: 900, comment_text: 'Initech | <a href="https:&#x2F;&#x2F;initech.example">https://initech.example</a> | React Developer | Remote (EU)<p>We build things' },
+        { objectID: '902', parent_id: 901, comment_text: 'a reply about react' },
+      ] }), 'application/json');
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  return { fetch, asked };
+}
+
+function fakeTsenta({ answer } = {}) {
+  const calls = [];
+  const tools = ['get-job-recommendations', 'apply-to-job', 'fetch-job-description'].map((t) => ({ name: `tsenta__${t}`, description: t, params: [] }));
+  return {
+    calls,
+    tools: () => tools,
+    call: async (name, args) => {
+      calls.push([name, args]);
+      if (name === 'tsenta__get-job-recommendations') return JSON.stringify({ jobs: [{ id: 'j1', title: 'Frontend Engineer', companyName: 'Globex', url: 'https://globex.example/j1', workplaceType: 'REMOTE', matchScore: 91.4, isSupportedAts: true }] });
+      if (name === 'tsenta__fetch-job-description') return 'The job: React, remote.';
+      return answer ? answer(args) : JSON.stringify({ results: [{ success: true, status: 'OPTIMIZING_RESUME' }] });
+    },
+  };
+}
+
+async function jobsEngine(t, tsenta) {
+  const dir = await tmpDir('jobs');
+  const { fetch, asked } = jobFetch();
+  const engine = await createEngine({ workspaceDir: path.join(dir, 'ws'), mock: true, mcp: false, agentsFile: path.join(dir, 'agents.json'), fetch, now: () => new Date(2026, 11, 2, 9) });
+  t.after(() => engine.close());
+  if (tsenta) engine.orchestrator.mcp = new Toolbox([tsenta]);
+  return { engine, asked };
+}
+
+test('find jobs: every source into jobs/found.md, matched on the keywords, each job once, no model', async (t) => {
+  const tsenta = fakeTsenta();
+  const { engine, asked } = await jobsEngine(t, tsenta);
+  assert.deepEqual(keywordsFrom('', '# Profile\n\n## Target roles\n<!-- what you want -->\n- React developer\n- frontend\n\n## Experience\n- x'), ['react developer', 'frontend'], 'from profile.md when none are given');
+  assert.deepEqual(keywordsFrom('React, react | Go', ''), ['react', 'go']);
+  const first = await engine.jobs.find({ keywords: 'react' });
+  assert.deepEqual(first.sources.map((s) => [s.label, s.count, Boolean(s.error)]), [['Tsenta', 1, false], ['We Work Remotely', 1, false], ['Himalayas', 1, false], ['Jobicy', 0, true], ['Hacker News: Who is hiring', 1, false]]);
+  assert.deepEqual(tsenta.calls.at(-1), ['tsenta__get-job-recommendations', { limit: 15, datePosted: '7d', search: 'react' }]);
+  const text = (await engine.workspace.readFile('jobs/found.md')).content;
+  assert.match(text, /^# Jobs found/);
+  assert.match(text, /- \[ \] \*\*Frontend Engineer\*\* - Globex \| REMOTE \| Tsenta 91% match \[link\]\(https:\/\/globex.example\/j1\) `job:tsenta:j1`/);
+  assert.match(text, /\*\*Senior React Developer\*\* - Acme \| Remote \| We Work Remotely/);
+  assert.doesNotMatch(text, /Account Executive/, 'matched on the title, not the posting text');
+  assert.match(text, /\*\*React Developer\*\* - Initech \| Remote \(EU\) \| HN Who is hiring \[link\]\(https:\/\/news.ycombinator.com\/item\?id=901\)/, 'the link field is skipped');
+  assert.doesNotMatch(text, /902/, 'replies are not postings');
+  // A second look adds nothing it already listed.
+  assert.equal((await engine.jobs.find({ keywords: 'react' })).added, 0);
+  assert.ok(asked.every((u) => u.startsWith('https://')));
+});
+
+test('find jobs follows profile.md: level, place and skills, read afresh on every search', async (t) => {
+  const me = profileFrom(`# Profile
+
+## Contact
+Location (and remote / relocation): Hyderabad, India; remote ok
+
+## Target roles
+- Junior React Developer
+
+## Skills
+**Languages:** JavaScript, TypeScript, Go
+**Tools:** React, Node.js, C++
+`);
+  assert.deepEqual(me.roles, ['junior react developer']);
+  assert.deepEqual(me.skills, ['JavaScript', 'TypeScript', 'Go', 'React', 'Node.js', 'C++']);
+  assert.deepEqual(me.places, ['Hyderabad', 'India']);
+  assert.equal(me.remote, true);
+  assert.equal(me.level, 'junior');
+  assert.equal(misfit({ title: 'Senior React Developer', where: 'Remote' }, me), 'level');
+  assert.equal(misfit({ title: 'React Developer', where: 'Berlin, Germany' }, me), 'place');
+  assert.equal(misfit({ title: 'React Developer', where: 'Hyderabad' }, me), '');
+  assert.equal(misfit({ title: 'React Developer', where: 'Remote (EU)' }, me), '');
+  assert.equal(misfit({ title: 'React Developer', where: 'Berlin' }, { ...me, anywhere: true }), '', 'someone who would relocate sees every place');
+  assert.deepEqual(skillsIn(me, 'Good React and C++ work, no Golang'), ['React', 'C++'], 'skills match as words');
+
+  const { engine } = await jobsEngine(t, null);
+  await engine.workspace.writeFile('profile.md', '## Target roles\n- Junior React Developer\n\n## Skills\nReact, TypeScript\n', { owner: 'test' });
+  const out = await engine.jobs.find();
+  assert.deepEqual(out.skipped, { level: 1, place: 0 }, 'the senior post is left out');
+  assert.equal(out.profile.level, 'junior');
+  let text = (await engine.workspace.readFile('jobs/found.md')).content;
+  assert.doesNotMatch(text, /Senior React Developer/);
+  assert.match(text, /\*\*React Engineer\*\*.*\| fits: React \|/, 'a junior role finds plain "React" titles');
+  // The person changes their profile: the next search follows it, and the post left out last time comes in.
+  await engine.workspace.writeFile('profile.md', '## Target roles\n- React Developer\n', { owner: 'test' });
+  assert.equal((await engine.jobs.find()).added, 1);
+  text = (await engine.workspace.readFile('jobs/found.md')).content;
+  assert.match(text, /Senior React Developer/);
+});
+
+test('apply to ticked: only what is ticked and was agreed to, once each, and the file says what happened', async (t) => {
+  const tsenta = fakeTsenta({
+    answer: (args) => (args.jobId === 'j1' ? JSON.stringify({ results: [{ success: true, status: 'OPTIMIZING_RESUME' }] }) : JSON.stringify({ results: [{ success: false, error: 'posting closed' }] })),
+  });
+  const { engine } = await jobsEngine(t, tsenta);
+  await engine.jobs.find({ keywords: 'react' });
+  await engine.workspace.writeFile('applications.md', '# Applications\n\n| Date | Company | Role | Link | Status | Next step |\n|---|---|---|---|---|---|\n', { owner: 'test' });
+  const before = (await engine.workspace.readFile('jobs/found.md')).content;
+  // The person ticks three: the Tsenta job, the feed job and the HN post.
+  const ticked = before.replace(/- \[ \] (.*job:(tsenta:j1|wwr:|hn:901))/g, '- [x] $1');
+  await engine.workspace.writeFile('jobs/found.md', ticked, { owner: 'test' });
+  const shown = await engine.jobs.ticked();
+  assert.deepEqual(shown.map((j) => j.how), ['tsenta', 'link', 'none']);
+
+  // Agreed to two of them, plus a key that is not ticked at all: only the ticked, agreed ones are applied.
+  const himalayas = /`job:(himalayas:[0-9a-f]+)`/.exec(before)[1];
+  tsenta.calls.length = 0;
+  const out = await engine.jobs.apply([shown[0].key, shown[1].key, shown[2].key, himalayas]);
+  assert.deepEqual(out.results.map((r) => [r.ok, r.note]), [
+    [true, 'applied 2026-12-02 (OPTIMIZING_RESUME)'],
+    [false, 'not applied: posting closed'],
+    [false, 'not applied: apply from the post (the company says how)'],
+  ]);
+  assert.deepEqual(tsenta.calls.map(([name, args]) => [name, args.jobId ?? args.url, Boolean(args.jobDescription)]), [
+    ['tsenta__apply-to-job', 'j1', false],
+    ['tsenta__fetch-job-description', 'https://weworkremotely.com/remote-jobs/acme-react', false],
+    ['tsenta__apply-to-job', 'https://weworkremotely.com/remote-jobs/acme-react', true],
+  ]);
+  assert.ok(!tsenta.calls.some(([name]) => /approve/.test(name)), 'Kadhai never approves an application');
+  const after = (await engine.workspace.readFile('jobs/found.md')).content;
+  assert.match(after, /`job:tsenta:j1` -> applied 2026-12-02 \(OPTIMIZING_RESUME\)/);
+  assert.match(after, /himalayas.*`job:himalayas:[0-9a-f]+`$/m, 'the unticked one is untouched');
+  const tracker = (await engine.workspace.readFile('applications.md')).content.trim().split('\n');
+  assert.equal(tracker.at(-1), '| 2026-12-02 | Globex | Frontend Engineer | [link](https://globex.example/j1) | applied via Tsenta (OPTIMIZING_RESUME) | wait for a reply |', 'the tracker gets a row for the one that went through');
+  assert.equal(tracker.length, 5, 'one row only: the others did not go through');
+  // Nothing is applied to twice.
+  assert.deepEqual(await engine.jobs.ticked(), []);
+  await assert.rejects(engine.jobs.apply([shown[0].key]), /None of those jobs is still ticked/);
+});
+
+test('apply to ticked: out of applications stops the rest, a confirmation link is passed on, and no Tsenta means no applying', async (t) => {
+  let n = 0;
+  const tsenta = fakeTsenta({
+    answer: () => (++n === 1 ? JSON.stringify({ status: 'needs_confirmation', confirmUrl: 'https://tsenta.com/confirm/abc' }) : JSON.stringify({ results: [{ success: false, error: 'out of applications: this account has none left' }] })),
+  });
+  const { engine } = await jobsEngine(t, tsenta);
+  await engine.jobs.find({ keywords: 'react' });
+  const text = (await engine.workspace.readFile('jobs/found.md')).content.replace(/- \[ \] /g, '- [x] ');
+  await engine.workspace.writeFile('jobs/found.md', text, { owner: 'test' });
+  const keys = (await engine.jobs.ticked()).filter((j) => j.how !== 'none').map((j) => j.key);
+  const out = await engine.jobs.apply(keys);
+  assert.equal(out.results[0].confirmUrl, 'https://tsenta.com/confirm/abc');
+  assert.match(out.results[1].note, /out of applications/);
+  assert.ok(out.results.slice(2).every((r) => r.stopped), 'the rest are not tried');
+  assert.equal((await engine.jobs.ticked()).filter((j) => j.how !== 'none').length, keys.length - 2, 'stopped ones stay ticked for later');
+
+  engine.orchestrator.mcp = new Toolbox([]);
+  await assert.rejects(engine.jobs.apply(keys), /Connect Tsenta first/);
+  assert.equal(engine.jobs.status().tsenta, false);
+});
+
+// ------------------------------------------------------------- Word files beside resumes and cover letters
+
+test('word files: a saved resume or cover letter gets a .docx beside it, named for the person, only in a Job hunt folder', async (t) => {
+  const dir = await tmpDir('word');
+  const engine = await createEngine({ workspaceDir: path.join(dir, 'ws'), mock: true, mcp: false, agentsFile: path.join(dir, 'agents.json'), wordDelayMs: 20 });
+  t.after(() => engine.close());
+  const ws = engine.workspace;
+  const settle = () => new Promise((r) => setTimeout(r, 150));
+  const resume = '# Asha Rao\nHyderabad | asha@example.com | [GitHub](https://github.com/example)\n\n## Experience\n### Frontend Developer, Acme | Jan 2024 - Present\n- Built a <dashboard> & more.\n';
+
+  // Not a Job hunt folder (no resume.html): nothing appears.
+  await ws.writeFile('resume.md', resume, { owner: 'test' });
+  await settle();
+  assert.equal(await ws.exists('Asha_Rao_Resume.docx'), false);
+
+  await ws.writeFile('resume.html', '<!DOCTYPE html>', { owner: 'kit:job-hunt' });
+  await ws.writeFile('output/Acme_Dev_2026-12-02/resume.md', resume, { owner: 'commis' });
+  await ws.writeFile('output/Acme_Dev_2026-12-02/cover-letter.md', 'Dear team,\n\nI would like to join Acme.\n', { owner: 'commis' });
+  await settle();
+  const bytes = await fs.readFile(path.join(dir, 'ws', 'output/Acme_Dev_2026-12-02/Asha_Rao_Resume.docx'));
+  const { readDocument } = await import('../src/core/fileText.js');
+  const text = readDocument('r.docx', bytes).text;
+  assert.match(text, /^Asha Rao\nHyderabad \| asha@example.com \| GitHub\nExperience\nFrontend Developer, Acme\tJan 2024 - Present\nBuilt a <dashboard> & more\.$/, 'every line, in order, escaped');
+  assert.match(bytes.toString('latin1'), /^PK/);
+  assert.match(readDocument('c.docx', await fs.readFile(path.join(dir, 'ws', 'output/Acme_Dev_2026-12-02/Asha_Rao_Cover_Letter.docx'))).text, /I would like to join Acme/, 'the letter takes the name from the resume beside it');
+
+  // The kit's template resume is skipped until the person puts their name in it; the button does every file.
+  await ws.writeFile('templ/resume.md', '# Your Name\n', { owner: 'test' });
+  const { made } = await engine.jobs.wordFiles();
+  assert.deepEqual(made.sort(), ['Asha_Rao_Resume.docx', 'output/Acme_Dev_2026-12-02/Asha_Rao_Cover_Letter.docx', 'output/Acme_Dev_2026-12-02/Asha_Rao_Resume.docx']);
+
+  // The tracker gets an Excel copy that follows it: bold header, links kept, text exactly as written.
+  await ws.writeFile('applications.md', '# Applications\n\n| Date | Company | Role | Link | Status |\n|---|---|---|---|---|\n| 2026-12-02 | Acme & Sons | **React** Dev | [link](https://acme.example/j?a=1&b=2) | applied |\n', { owner: 'commis' });
+  await settle();
+  const sheet = readDocument('a.xlsx', await fs.readFile(path.join(dir, 'ws', 'applications.xlsx'))).text;
+  assert.equal(sheet, '--- sheet: Applications ---\nDate\tCompany\tRole\tLink\tStatus\n2026-12-02\tAcme & Sons\tReact Dev\tlink\tapplied');
+});
+
+test('jobs window: one look at everything, ticking, "I applied" and the tracker status, all kept in the files', async (t) => {
+  const { engine } = await jobsEngine(t, null);
+  const jobs = engine.jobs;
+  let board = await jobs.board();
+  assert.equal(board.ready, false, 'not a Job hunt folder yet');
+  assert.equal(board.profile.exists, false);
+  await engine.workspace.writeFile('resume.html', '<!DOCTYPE html>', { owner: 'test' });
+  await engine.workspace.writeFile('profile.md', '## Skills\nReact\n', { owner: 'test' });
+  await engine.workspace.writeFile('applications.md', '# Applications\n\n| Date | Company | Role | Link | Status | Next step |\n|---|---|---|---|---|---|\n| 2026-11-30 | Initrode | Dev | - | applied | - |\n', { owner: 'test' });
+  await jobs.find({ keywords: 'react' });
+  board = await jobs.board();
+  assert.equal(board.ready, true);
+  assert.deepEqual([board.profile.hasTargets, board.profile.hasLocation, board.profile.skills], [false, false, 1], 'the window can say what the profile lacks');
+  const feed = board.jobs.find((j) => j.key.startsWith('wwr:'));
+  assert.deepEqual([feed.where, feed.source, feed.fits, feed.how, feed.found], ['Remote', 'We Work Remotely', ['React'], 'link', '2026-12-02']);
+  const hn = board.jobs.find((j) => j.key.startsWith('hn:'));
+  assert.equal(hn.how, 'none');
+
+  await jobs.tick(feed.key, true);
+  assert.equal((await jobs.ticked()).map((j) => j.key).join(), feed.key);
+  await jobs.tick(feed.key, false);
+  assert.deepEqual(await jobs.ticked(), []);
+
+  // Applied on the company's own site: the line says so and the tracker gets a row.
+  await jobs.markApplied(hn.key);
+  board = await jobs.board();
+  assert.equal(board.jobs.find((j) => j.key === hn.key).note, 'applied 2026-12-02 (by you)');
+  assert.deepEqual(board.applications.rows.at(-1).cells, ['2026-12-02', 'Initech', 'React Developer', '[link](https://news.ycombinator.com/item?id=901)', 'applied', 'wait for a reply']);
+  await assert.rejects(jobs.markApplied(hn.key), /already says/);
+
+  await jobs.setApplication(0, { company: 'Initrode', column: 'Status', value: 'interview' });
+  board = await jobs.board();
+  assert.equal(board.applications.rows[0].cells[4], 'interview');
+  await assert.rejects(jobs.setApplication(0, { company: 'Someone else', column: 'Status', value: 'offer' }), /changed meanwhile/);
+  assert.ok(board.applications.statuses.includes('offer'));
 });

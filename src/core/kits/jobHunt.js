@@ -24,8 +24,11 @@ Your job search, set up so the crew can help without ever making things up.
    \`output/<Company>_<Role>_<date>/\`: \`resume.md\`, \`notes.md\` (what changed, and what the job asks for
    that your profile does not show), and \`cover-letter.md\` if jd.md says \`Cover letter: yes\`.
    It also adds a line to **applications.md**.
-4. Open **resume.html** in Kadhai's browser tab to see a resume as a page, and press *Save as PDF*.
-   Type another path (like \`output/Acme_Developer_2026-12-02/resume.md\`) to see that one.
+4. A Word file appears beside every resume and cover letter by itself (\`Your_Name_Resume.docx\`,
+   \`Your_Name_Cover_Letter.docx\`): one column, plain text, the way job sites and their screening software
+   read best. Upload that one.
+5. For a PDF, open **resume.html** in Kadhai's browser tab and press *Save as PDF*. Type another path
+   (like \`output/Acme_Developer_2026-12-02/resume.md\`) to see that one.
 
 ## The files
 
@@ -35,8 +38,21 @@ Your job search, set up so the crew can help without ever making things up.
 | rules.md | Your standing rules for tailoring. Change them any time; the crew reads them every time. |
 | resume.md | Your main resume, in the layout resume.html shows. Tailored versions copy its layout. |
 | jd.md | The job you are applying to now. Overwritten for each job. |
-| applications.md | One line per application. Update the status as you hear back. |
+| applications.md | One line per application. Update the status as you hear back. **applications.xlsx** beside it is an Excel copy that follows it by itself (change the .md, not the copy). |
 | output/ | One folder per application. |
+
+## Find and apply
+
+- **Find jobs** (Settings > projects, or the command palette) looks at Tsenta's matches for you (when
+  Tsenta is connected), three remote job boards and Hacker News "Who is hiring", and adds what is new to
+  \`jobs/found.md\` as a checklist, best fit first. No model, so no tokens. It follows profile.md, read
+  afresh on every search: Target roles (or your past job titles) unless you type keywords, Skills (each line
+  says which of yours a post names), the Location line (posts elsewhere are left out unless remote) and
+  the level (a junior is not shown senior posts, and the other way round).
+- Tick the ones you want (\`- [x]\`), save, and press **Apply to ticked**. Kadhai shows you the list and
+  applies through Tsenta only after you say yes; each line then says what happened, and each one that
+  went through gets a row in applications.md. It never approves a
+  tailored resume for you: that stays yours, in Tsenta.
 
 ## Also here
 
@@ -72,6 +88,7 @@ Location (and remote / relocation):
 Links (LinkedIn, GitHub, portfolio):
 
 ## Target roles
+<!-- One per line, for example: Junior React Developer. Find jobs searches for these. -->
 
 ## Experience
 <!-- Every job: title, company, place, dates, then everything you really did there (more than fits on a resume). -->
