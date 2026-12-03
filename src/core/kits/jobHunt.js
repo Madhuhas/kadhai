@@ -10,6 +10,16 @@ import { RESUME_VIEWER } from './resumeViewer.js';
  */
 
 const JD_TEMPLATE_MARK = 'Paste the job ad below this line';
+const JD_TEMPLATE_END = 'The Tailor on save flow starts by itself.';
+// The ad is pasted when something follows the template's last line (as the file asks), or the person
+// replaced the template altogether. A real save showed why: "not_contains the mark" was false for an
+// ad pasted below the line, as the file tells you to, and the flow never ran (2026-12-03).
+export const AD_PASTED = [
+  { left: "{{ node('Job ad') }}", op: 'matches', value: 'starts by itself\\.\\s*\\S' },
+  { left: "{{ node('Job ad') }}", op: 'not_contains', value: JD_TEMPLATE_MARK },
+];
+// The first version's filter, put right by applyKit in a folder set up with it.
+export const AD_PASTED_V1 = [{ left: "{{ node('Job ad') }}", op: 'not_contains', value: JD_TEMPLATE_MARK }];
 
 const README = `# Job hunt
 
@@ -43,16 +53,17 @@ Your job search, set up so the crew can help without ever making things up.
 
 ## Find and apply
 
-- **Find jobs** (Settings > projects, or the command palette) looks at Tsenta's matches for you (when
-  Tsenta is connected), three remote job boards and Hacker News "Who is hiring", and adds what is new to
-  \`jobs/found.md\` as a checklist, best fit first. No model, so no tokens. It follows profile.md, read
-  afresh on every search: Target roles (or your past job titles) unless you type keywords, Skills (each line
-  says which of yours a post names), the Location line (posts elsewhere are left out unless remote) and
+- Open the **jobs** window (Kadhai's taskbar) and press **Find jobs**. It looks at Tsenta's matches for
+  you (when Tsenta is connected), We Work Remotely, Himalayas and Jobicy (searched for your roles) and
+  Hacker News "Who is hiring", and adds what is new to \`jobs/found.md\`, best fit first. No model, so no
+  tokens. It follows profile.md, read afresh on every search: Target roles (or your past job titles)
+  unless you type keywords, Skills (each job says which of yours it names), the Location line (posts
+  elsewhere, and remote posts open only to other countries, are left out: name your country there) and
   the level (a junior is not shown senior posts, and the other way round).
-- Tick the ones you want (\`- [x]\`), save, and press **Apply to ticked**. Kadhai shows you the list and
-  applies through Tsenta only after you say yes; each line then says what happened, and each one that
-  went through gets a row in applications.md. It never approves a
-  tailored resume for you: that stays yours, in Tsenta.
+- Applied on a company's own site? Press **I applied**: the job is marked and gets a row in
+  applications.md. With Tsenta connected, tick jobs and press **Apply to selected**: Kadhai shows you the
+  list and applies only after you say yes. It never approves a tailored resume for you: that stays
+  yours, in Tsenta.
 
 ## Also here
 
@@ -132,7 +143,7 @@ Role:
 Link:
 Cover letter: no
 
-${JD_TEMPLATE_MARK} and save. The Tailor on save flow starts by itself.
+${JD_TEMPLATE_MARK} and save. ${JD_TEMPLATE_END}
 `;
 
 const APPLICATIONS = `# Applications
@@ -164,12 +175,12 @@ function flows(coach) {
         n('t', 'trigger', 40, 120, { kind: 'file', path: 'jd.md' }),
         n('ad', 'file', 300, 120, { op: 'read', path: 'jd.md', content: '' }, { name: 'Job ad' }),
         // No model call for the template itself, or for an ad that was never pasted.
-        n('ok', 'filter', 560, 120, { conditions: [{ left: "{{ node('Job ad') }}", op: 'not_contains', value: JD_TEMPLATE_MARK }], combine: 'and' }, { name: 'Ad pasted?' }),
+        n('ok', 'filter', 560, 120, { conditions: AD_PASTED, combine: 'or' }, { name: 'Ad pasted?' }),
         n('a', 'agent', 820, 120, {
           text:
             'A new job ad is in jd.md. Following rules.md, and with facts only from profile.md, tailor resume.md to it: write output/<Company>_<Role>_{{ today }}/resume.md and notes.md, taking Company and Role from jd.md. ' +
             'If jd.md says "Cover letter: yes", also write cover-letter.md there. ' +
-            'Then append one row to the table in applications.md: | {{ today }} | Company | Role | link from jd.md | tailored | apply |',
+            'Then append one row to the table in applications.md: | {{ today }} | Company | Role | [link](the Link from jd.md) | tailored | apply |',
           agent: coach,
         }, { name: 'Tailor' }),
         n('note', 'note', 300, 300, { text: 'Paste a job ad into jd.md and save: the resume lands in output/. The filter skips jd.md while it still holds the template, so no tokens are spent on it.', color: '' }, { w: 340, h: 110 }),
