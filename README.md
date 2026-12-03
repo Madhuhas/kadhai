@@ -71,7 +71,7 @@ in the browser at localhost:4747.
 </table>
 </div>
 
-> **Beta.** Version 1.0.0-beta.6 is a pre-release. Kadhai works and is used every day, but expect rough edges, and please [tell us what breaks](https://github.com/Madhuhas/kadhai/issues/new?template=bug_report.yml).
+> **Beta.** Version 1.0.0-beta.7 is a pre-release. Kadhai works and is used every day, but expect rough edges, and please [tell us what breaks](https://github.com/Madhuhas/kadhai/issues/new?template=bug_report.yml).
 
 ---
 
