@@ -69,10 +69,17 @@ const fail = (message, status = 400) => Object.assign(new Error(message), { stat
 const oneLine = (s, n) => clip(String(s ?? '').replace(/\s+/g, ' ').replace(/[`|]/g, "'").replace(/[*[\]<>]/g, '').trim(), n);
 // HN comment HTML to plain text. "&amp;" is decoded last, so "&amp;lt;" stays the text "&lt;", and no
 // angle bracket survives at all: the result is plain text for a Markdown line, never markup.
+const withoutTags = (s) => {
+  let text = String(s ?? '').replace(/<p>/gi, '\n');
+  // Again until none is left: removing one tag cannot leave the pieces of another behind.
+  for (let prev = ''; prev !== text; ) {
+    prev = text;
+    text = text.replace(/<[^<>]*>/g, '');
+  }
+  return text;
+};
 const decodeHtml = (s) =>
-  String(s ?? '')
-    .replace(/<p>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
+  withoutTags(s)
     .replace(/&#x([0-9a-f]+);/gi, (_, x) => String.fromCodePoint(parseInt(x, 16)))
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
     .replace(/&quot;/g, '"')
