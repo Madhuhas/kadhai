@@ -2,7 +2,7 @@ import { request, runService } from './services.js';
 import crypto from 'node:crypto';
 import { clip } from './util.js';
 import { markdownToDocx, stripComments } from './docx.js';
-import { tableRows, tableToXlsx } from './xlsx.js';
+import { escapeCell, tableRows, tableToXlsx } from './xlsx.js';
 
 /**
  * Find jobs, then apply to the ones the person ticks (the Job hunt kit).
@@ -541,8 +541,8 @@ export class Jobs {
     if (company !== undefined && (cells[head.findIndex((h) => /company/i.test(h))] ?? '') !== company) throw fail('applications.md changed meanwhile: look again', 409);
     while (cells.length < head.length) cells.push('');
     cells[col] = oneLine(value, 120) || '-';
-    // tableRows unescaped "\|" inside cells: escape it again, or the row would gain columns.
-    lines[row[1]] = `| ${cells.map((c) => c.replace(/\|/g, '\\|')).join(' | ')} |`;
+    // tableRows unescaped "\|" and "\\" inside cells: escape them again, or the row would gain columns.
+    lines[row[1]] = `| ${cells.map(escapeCell).join(' | ')} |`;
     await this.workspace.writeFile(TRACKER, lines.join(text.includes('\r\n') ? '\r\n' : '\n'), { owner: OWNER });
   }
 
@@ -659,7 +659,7 @@ export class Jobs {
   async #track(jobs, outcomes) {
     if (!jobs.length || !(await this.workspace.exists(TRACKER))) return;
     const date = today(this.now());
-    const cell = (s) => oneLine(s, 80) || '-';
+    const cell = (s) => escapeCell(oneLine(s, 80) || '-');
     const rows = jobs.map((j) => {
       const outcome = outcomes.get(j.key);
       const status = outcome.by === 'you' ? 'applied' : outcome.ok ? `applied via Tsenta${outcome.status ? ` (${oneLine(outcome.status, 30)})` : ''}` : 'confirm on Tsenta';
