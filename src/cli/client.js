@@ -14,7 +14,20 @@ import { DATA } from '../config.js';
  * Either way: on(fn), task, attach, approve, state, undo, diff, stop, setFlame, close.
  */
 
-const same = (a, b) => (process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
+// Two names for one folder are the same folder: compared as the disk resolves them (on macOS /var is a
+// link to /private/var, found by the first CI run there), and without letter case where the disk ignores
+// it (Windows, and macOS by default).
+const real = (p) => {
+  try {
+    return fs.realpathSync.native(path.resolve(p));
+  } catch {
+    return path.resolve(p);
+  }
+};
+const same = (a, b) => {
+  const [x, y] = [real(a), real(b)];
+  return process.platform === 'win32' || process.platform === 'darwin' ? x.toLowerCase() === y.toLowerCase() : x === y;
+};
 const FIND_ATTEMPTS = 3;
 const fail = (message, status) => Object.assign(new Error(message), { status });
 

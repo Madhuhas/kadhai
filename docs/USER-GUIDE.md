@@ -221,10 +221,30 @@ The empty chat (and the command palette, under *Job hunt*) offers ready-made req
 
 Print a resume or letter with the browser's *Save as PDF* (open it with **Preview**). Read everything before you send it: free models make mistakes. The skills *Resume tailoring*, *Cover letters* and *Interview practice* hold the same rules for any agent you give them to.
 
+**A whole job-hunt folder.** For more than one application, set up the *Job hunt* project: **settings > projects > Set up in this folder**. It adds files (and leaves any file already there alone), two flows and an agent, and calls no model:
+
+- `profile.md`: the whole truth about you, broader than any one resume. Fill it in, or attach your resume and ask "Fill in profile.md from my attached resume".
+- `rules.md`: your standing rules for tailoring (never invent anything, one page, plain layout). Change them any time.
+- `jd.md`: paste a job ad here and save. The **Tailor on save** flow starts by itself, and the **Career coach** writes `output/<Company>_<Role>_<date>/resume.md` and `notes.md` (what changed, and what the job asks for that your profile does not show), plus `cover-letter.md` when jd.md says `Cover letter: yes`, and adds a line to `applications.md`.
+- **Word files by themselves**: whenever a `resume.md` or `cover-letter.md` is saved in this folder (by the Career coach, by you, or by another program), a Word file appears beside it, named for you: `Asha_Rao_Resume.docx`, `Asha_Rao_Cover_Letter.docx`. It is one column of plain text with real bullets and your contact details in the body, the way job sites and their screening software read best, so it is usually the one to upload. The tracker works the same way: `applications.md` gets an Excel copy, `applications.xlsx`, with a header row, a filter on every column and working links, for Excel, Numbers or Google Sheets. It follows the Markdown file, so change the status in `applications.md` (or ask the Career coach to), not in the copy: the next save writes the copy again. **Word + Excel** on the project card makes them all at once. No model, no tokens.
+- `resume.html`: open it in the browser tab to see any of those resumes as a page, and press *Save as PDF*.
+- **Morning job alerts** (off until you switch it on in Flows): checks the job boards against `profile.md` every morning.
+
+**The jobs window** (the **jobs** button in the taskbar; on a phone, under **more**) is where the daily part happens, with no file to open: your profile and what it is missing (with **Fill it from my resume**, which puts the request in the chat for you to attach your resume to), a search box, the jobs found with a checkbox each, and **my applications**, where you pick a status (applied, interview, offer, rejected...) and write the next step. A folder that is not set up yet shows one button that sets it up. Everything it shows lives in the folder's files, so the Career coach and your flows see the same.
+
+- **Find jobs** looks at Tsenta's matches for you (when Tsenta is connected in **connect**), We Work Remotely, Himalayas, Jobicy and Hacker News *Who is hiring*, and adds what is new to `jobs/found.md` as a checklist. It calls no model, so it costs no tokens. It follows your `profile.md`, read again on every search, so changing your profile changes the next search: the *Target roles* (or, without them, your past job titles) unless you type keywords; your *Skills*, to put the posts that name more of them first and show which on each line; the *Location* line, to leave out posts in other places (remote posts always stay, and "relocation" there keeps every place); and the level of your target roles (or a `Level:` line), so a junior is not shown senior posts and the other way round. The message after a search says what it took from your profile and what it left out. A job is listed once, however often you look; one left out may come in later if your profile changes.
+- Tick the jobs you want and press **Apply to selected**. (In `jobs/found.md` a ticked job is `- [x]`; you can tick there too.) Kadhai shows you the exact list and applies through Tsenta only after you say yes. Each application uses one of your Tsenta applications. Each line then says what happened (`-> applied 2026-12-02`, `-> not applied: posting closed`, or a link when Tsenta wants you to confirm), so nothing is applied to twice. Delete that note from a line to try it again. Each one that went through also gets a row in `applications.md`.
+- Hacker News posts are threads, not job forms: each says how to apply, so they are not sent to Tsenta.
+- Applied on a company's own site, or without Tsenta? Press **I applied** on the job: it is marked and added to your applications.
+- Kadhai never approves a tailored resume for you. When Tsenta tailors one and waits for your review, that stays yours, in Tsenta.
+
+Resumes are kept as Markdown, so tailoring one costs about a third of the tokens of a styled page; the look comes from `resume.html` and costs nothing.
+
 ### While it runs
 
 - **The queue.** A task sent while the crew is busy waits just above the chat box and starts when the crew is free, in the order you sent them. Up to ten can wait; each can be removed.
 - **Commands wait for you.** When a cook wants to run a command, a card shows the exact command with **Run**, **Deny** and **Always run**. Read it before you allow it (see [Safety](#15-safety-and-privacy)). The dropdown next to the chat box switches between *Ask before commands* (the default), *Run commands freely* and *No commands*.
+- **So do tools that act for you.** When a cook wants to use a connection's tool that applies, sends, submits, approves, posts, deletes or changes something, a card shows the tool and exactly what it will send, with **Allow** and **Deny**. Tools that only read (search, get, list) run without asking. This does not follow the commands setting: *Run commands freely* never lets a tool apply to a job or send an email for you. A tool whose name does not say it only reads asks, to be safe.
 - **Step in.** Open an agent's tab to leave it a note it must follow on its next step, pause it, or swap it to another provider. **Stop** in the chat ends the run.
 
 ### When it finishes
@@ -423,7 +443,7 @@ Then, in any project folder:
 | `kadhai --flame high "..."` | High flame for this task. |
 | `kadhai --demo` | Simulated models, no keys needed. |
 
-**Commands still ask first.** When a cook wants to run one, the terminal asks `run it? [y/N]`. `--yes` allows them without asking (only in a folder you trust). Without a terminal to ask in (a script), they are refused, unless the dashboard is open to approve them.
+**Commands still ask first.** When a cook wants to run one, the terminal asks `run it? [y/N]`. `--yes` allows them without asking (only in a folder you trust). Without a terminal to ask in (a script), they are refused, unless the dashboard is open to approve them. A tool that acts for you (applies, sends, deletes) always asks `allow it? [y/N]`: `--yes` covers commands only.
 
 Inside the prompt: `/status` (models, flame, what is running), `/crew`, `/flame low|high`, `/attach <file>` (goes with your next message), `/diff` and `/undo` (the last run), `/stop`, `/quit`. `Ctrl+C` stops a run in progress; on an empty prompt it leaves. When the Chef asks questions before building, you answer each with a number or your own words.
 
@@ -525,7 +545,7 @@ One connection is always there without connecting anything: **lookup**, free and
 
 - The Chef tells each step which connections it may use (at most three on low flame), so a connection nobody needs costs almost nothing.
 - Anything a cook reads through a connection becomes part of its prompt and is sent to the AI provider in use.
-- Each connection is a program running with your permissions, and some can change things (create issues, write to a database). There is no approval step for tool calls, so connect only what you trust.
+- Each connection is a program running with your permissions, and some can change things (create issues, write to a database). A cook's tool call that acts (apply, send, post, delete, create, update and the like) waits for your **Allow** in the chat; one that only reads does not. Kadhai decides by the tool's name, so connect only what you trust: a tool named like a read could still change something.
 - **Manage** on a connected card lets you switch it off, disconnect it, or keep it for certain cooks only (*Who may use it*).
 - Not in the catalog? **Add a custom MCP server** at the bottom: a name and the command that starts it. Its settings (tokens) are stored encrypted.
 

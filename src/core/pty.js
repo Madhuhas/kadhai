@@ -23,6 +23,29 @@ const KEPT = 200 * 1024; // recent output per terminal, replayed to a dashboard 
 const MAX_INPUT = 64 * 1024; // one paste
 
 let loaded; // the node-pty module, null when it is not installed, undefined before the first try
+/**
+ * node-pty starts every shell on macOS and Linux through its small spawn-helper program. Installed from
+ * npm, that file can arrive without its execute bit, and every shell then fails with "posix_spawnp
+ * failed" (found by the first CI run on macOS). Give it the bit back when it lacks it; a file Kadhai may
+ * not change (a signed app bundle) is left alone.
+ */
+let helperChecked = null; // once per process
+async function helperRunnable() {
+  if (process.platform === 'win32') return;
+  try {
+    const { createRequire } = await import('node:module');
+    const fs = await import('node:fs/promises');
+    const pathMod = await import('node:path');
+    const root = pathMod.dirname(createRequire(import.meta.url).resolve('node-pty/package.json'));
+    for (const helper of [pathMod.join(root, 'prebuilds', `${process.platform}-${process.arch}`, 'spawn-helper'), pathMod.join(root, 'build', 'Release', 'spawn-helper')]) {
+      const st = await fs.stat(helper).catch(() => null);
+      if (st && !(st.mode & 0o111)) await fs.chmod(helper, st.mode | 0o755).catch(() => {});
+    }
+  } catch {
+    // Nothing to fix, or nothing Kadhai may fix: spawning will say so.
+  }
+}
+
 async function nodePty() {
   if (loaded === undefined) {
     try {
@@ -82,6 +105,7 @@ export class Terminals {
     const cwd = dir ? this.workspace.resolve(dir).abs : this.workspace.root;
     const size = { cols: clampSize(cols, 20, 400, 100), rows: clampSize(rows, 5, 200, 30) };
     const spawn = this.spawn ?? (await nodePty()).spawn;
+    await (helperChecked ??= helperRunnable());
     const env = { ...childEnv(process.env), TERM: 'xterm-256color', COLORTERM: 'truecolor' };
     delete env.ELECTRON_RUN_AS_NODE; // the desktop app's Node must not leak into the user's shell
     const pty = spawn(this.shell.file, this.shell.args, { name: 'xterm-256color', ...size, cwd, env, useConpty: true });

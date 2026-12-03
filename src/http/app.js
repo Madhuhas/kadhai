@@ -89,7 +89,7 @@ const callbackPage = (title, detail, ok) => `<!doctype html><meta charset="utf-8
 
 
 export function apiRouter(engine) {
-  const { workspace, crew, dispatcher, orchestrator, memory, bus, runner, keys, hiring, git, mcp, connectors, triggers, flows, credentials, skills, journal } = engine;
+  const { workspace, crew, dispatcher, orchestrator, memory, bus, runner, keys, hiring, git, mcp, connectors, triggers, flows, credentials, skills, journal, kits, jobs } = engine;
   const api = express.Router();
 
   api.get('/state', wrap(async (_req, res) => res.json(await engine.snapshot())));
@@ -309,6 +309,27 @@ export function apiRouter(engine) {
   api.put('/crew/:id', wrap(async (req, res) => res.json(await hiring.retrain(req.params.id, req.body))));
   // Any agent, house or hired: its colour, model preference and loaded skills.
   api.put('/crew/:id/settings', wrap(async (req, res) => res.json(await hiring.configure(req.params.id, req.body ?? {}))));
+  // Project kits: set up in the open folder from Settings > projects. They only add, never overwrite.
+  api.get('/kits', (_req, res) => res.json({ kits: kits.list() }));
+  api.post('/kits/:id/apply', wrap(async (req, res) => res.json(await kits.apply(req.params.id))));
+  // Find jobs, then apply to exactly the ticked ones the browser showed and the person agreed to.
+  api.get('/jobs', wrap(async (_req, res) => res.json({ ...jobs.status(), ticked: await jobs.ticked() })));
+  api.post('/jobs/find', wrap(async (req, res) => res.json(await jobs.find({ keywords: String(req.body?.keywords ?? '').slice(0, 300) }))));
+  // The Jobs window: everything in one look, and the small changes it makes to the files.
+  api.get('/jobs/board', wrap(async (_req, res) => res.json(await jobs.board())));
+  api.post('/jobs/tick', wrap(async (req, res) => res.json(await jobs.tick(String(req.body?.key ?? '').slice(0, 200), req.body?.on === true) ?? { ok: true })));
+  api.post('/jobs/applied', wrap(async (req, res) => res.json(await jobs.markApplied(String(req.body?.key ?? '').slice(0, 200)) ?? { ok: true })));
+  api.post('/jobs/application', wrap(async (req, res) => {
+    const column = String(req.body?.column ?? '');
+    if (!['Status', 'Next step'].includes(column)) throw Object.assign(new Error('Only the status and the next step are changed here'), { status: 400 });
+    const i = Number(req.body?.i);
+    if (!Number.isInteger(i) || i < 0) throw Object.assign(new Error('Which application?'), { status: 400 });
+    await jobs.setApplication(i, { company: typeof req.body?.company === 'string' ? req.body.company : undefined, column, value: String(req.body?.value ?? '').slice(0, 200) });
+    res.json({ ok: true });
+  }));
+  api.post('/jobs/word', wrap(async (_req, res) => res.json(await jobs.wordFiles())));
+  api.post('/jobs/apply', wrap(async (req, res) => res.json(await jobs.apply(Array.isArray(req.body?.keys) ? req.body.keys.slice(0, 50) : []))));
+
   api.get('/skills', (_req, res) => res.json(skills.list()));
   // Skills of the user's own. The built-in ones can be read but not changed.
   // Hand-picked skills to import; "added" when one of the user's own skills came from that link.

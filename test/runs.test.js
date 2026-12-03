@@ -353,3 +353,86 @@ test('the files a request names are in the Chef first prompt, so it plans withou
   assert.match(asked[0], /## Files the request names[^\n]*\n### wc\.js\n```\nconsole\.log\(1\);/);
   assert.doesNotMatch(asked[0], /### other\.js/, 'only what the request names');
 });
+
+test('tool safety: names that act ask, names that only read do not, and an acting word always wins', async () => {
+  const { toolActs } = await import('../src/core/toolSafety.js');
+  const acts = (name, extra = {}) => toolActs({ name, ...extra });
+  for (const name of ['tsenta__apply-to-job', 'gmail__sendEmail', 'db__run_query', 'tsenta__mark-inbox-message-read', 'github__issues', 'x__directory_tree', 'tsenta__approve-application', 'slack__post_message', '']) {
+    assert.equal(acts(name), true, name);
+  }
+  for (const name of ['tsenta__get-job-recommendations', 'brave__brave_web_search', 'memory__read_graph', 'tsenta__find-contact-email', 'tsenta__list-waiting-questions']) {
+    assert.equal(acts(name), false, name);
+  }
+  // A server's read-only hint frees an unclear name, never an acting one.
+  assert.equal(acts('x__directory_tree', { reads: true }), false);
+  assert.equal(acts('gmail__send_email', { reads: true }), true);
+});
+
+test('a tool call that acts waits for the operator: denied is not called, allowed is, auto mode never answers it', async (t) => {
+  const { Toolbox } = await import('../src/core/connectors/google.js');
+  const called = [];
+  const box = new Toolbox([{
+    tools: () => [
+      { name: 'jobs__get-job', description: 'read a job', params: ['id'] },
+      { name: 'jobs__apply-to-job', description: 'apply to a job', params: ['id'] },
+    ],
+    call: async (name, args) => (called.push(`${name} ${args.id}`), `ok ${name}`),
+  }]);
+  const prompts = [];
+  let round = 0;
+  const completion = async (_route, req, { role }) => {
+    if (role === 'manager') return plan([{ title: 'apply', instructions: 'apply to job 7 and job 8', tools: ['jobs'] }]);
+    if (role === 'reviewer') return approve;
+    prompts.push(req.messages.at(-1).content);
+    if (round++ === 0) return reply('<<<TOOL jobs__get-job>>>{"id":"7"}<<<END>>>\n<<<TOOL jobs__apply-to-job>>>{"id":"7"}<<<END>>>\n<<<TOOL jobs__apply-to-job>>>{"id":"8"}<<<END>>>');
+    return reply('SUMMARY: applied to job 8 only');
+  };
+  const { engine } = await engineWith(completion, { interactive: true, limits: { execMode: 'ask' } });
+  t.after(() => engine.close());
+  engine.orchestrator.mcp = box;
+  const requests = [];
+  const stillWaiting = [];
+  engine.bus.subscribe(({ type, data }) => {
+    if (type !== 'exec:request') return;
+    requests.push(data);
+    // (The bus swallows a subscriber's throw, so look, answer, and assert afterwards.)
+    setImmediate(() => {
+      // "Always run" on another card switches commands to auto: it must not answer a tool call.
+      engine.runner.setMode('auto');
+      stillWaiting.push(engine.runner.view().pending.length);
+      engine.runner.setMode('ask');
+      if (data.args.includes('"7"')) engine.runner.deny(data.id);
+      else engine.runner.approve(data.id);
+    });
+  });
+  const result = await engine.orchestrator.start('apply to the jobs').done;
+  assert.equal(result.ok, true, result.reply);
+  assert.deepEqual(requests.map((r) => [r.kind, r.tool, r.args]), [['tool', 'jobs__apply-to-job', '{"id":"7"}'], ['tool', 'jobs__apply-to-job', '{"id":"8"}']], 'the read did not ask; each application did');
+  assert.deepEqual(stillWaiting, [1, 1], 'auto mode left each tool call waiting');
+  assert.deepEqual(called, ['jobs__get-job 7', 'jobs__apply-to-job 8']);
+  assert.match(prompts[1], /The operator said no to this tool call/);
+  assert.match(prompts[1], /ok jobs__apply-to-job/);
+  const history = (await engine.snapshot()).chat.filter((m) => m.role === 'exec');
+  assert.deepEqual(history.map((m) => [m.tool, m.denied ? 'denied' : m.code]), [['jobs__apply-to-job', 'denied'], ['jobs__apply-to-job', 0]]);
+});
+
+test('a tool call that acts is refused when nobody can say yes', async (t) => {
+  const { Toolbox } = await import('../src/core/connectors/google.js');
+  const called = [];
+  const box = new Toolbox([{ tools: () => [{ name: 'mail__send', description: 'send', params: ['to'] }], call: async (name) => (called.push(name), 'sent') }]);
+  const prompts = [];
+  let round = 0;
+  const completion = async (_route, req, { role }) => {
+    if (role === 'manager') return plan([{ title: 'mail', instructions: 'send the mail', tools: ['mail'] }]);
+    if (role === 'reviewer') return approve;
+    prompts.push(req.messages.at(-1).content);
+    return reply(round++ === 0 ? '<<<TOOL mail__send>>>{"to":"a"}<<<END>>>' : 'SUMMARY: could not send');
+  };
+  // Commands on auto, no dashboard: the tool still may not act.
+  const { engine } = await engineWith(completion, { limits: { execMode: 'auto' } });
+  t.after(() => engine.close());
+  engine.orchestrator.mcp = box;
+  await engine.orchestrator.start('send it').done;
+  assert.deepEqual(called, []);
+  assert.match(prompts[1], /needs your OK, but no dashboard is attached/);
+});

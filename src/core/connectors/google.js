@@ -26,14 +26,14 @@ export const GOOGLE_SERVICES = {
 
 const TOOLS = {
   drive: [
-    { name: 'google__drive_search', params: ['query'], description: 'Search the user\'s Google Drive by file name or content. Returns ids, names and types.' },
-    { name: 'google__drive_read', params: ['fileId'], description: 'Read a Drive file as text: Google Docs as plain text, Sheets as CSV, text files as they are.' },
+    { name: 'google__drive_search', params: ['query'], reads: true, description: 'Search the user\'s Google Drive by file name or content. Returns ids, names and types.' },
+    { name: 'google__drive_read', params: ['fileId'], reads: true, description: 'Read a Drive file as text: Google Docs as plain text, Sheets as CSV, text files as they are.' },
   ],
   gmail: [
-    { name: 'google__gmail_search', params: ['query'], description: 'Search the user\'s Gmail (same syntax as the Gmail search box). Returns ids, senders, subjects and snippets.' },
-    { name: 'google__gmail_read', params: ['messageId'], description: 'Read one Gmail message as plain text.' },
+    { name: 'google__gmail_search', params: ['query'], reads: true, description: 'Search the user\'s Gmail (same syntax as the Gmail search box). Returns ids, senders, subjects and snippets.' },
+    { name: 'google__gmail_read', params: ['messageId'], reads: true, description: 'Read one Gmail message as plain text.' },
   ],
-  calendar: [{ name: 'google__calendar_events', params: ['days'], description: 'List the user\'s upcoming calendar events for the next N days (default 7).' }],
+  calendar: [{ name: 'google__calendar_events', params: ['days'], reads: true, description: 'List the user\'s upcoming calendar events for the next N days (default 7).' }],
 };
 
 /**

@@ -110,6 +110,13 @@
       "identity": "-",
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSDesktopFolderUsageDescription": "Kadhai opens, creates and edits project folders you choose on your Desktop.",
+        "NSDocumentsFolderUsageDescription": "Kadhai opens, creates and edits project folders you choose in Documents.",
+        "NSDownloadsFolderUsageDescription": "Kadhai opens files you choose in Downloads.",
+        "NSRemovableVolumesUsageDescription": "Kadhai opens project folders you choose on external drives.",
+        "NSNetworkVolumesUsageDescription": "Kadhai opens project folders you choose on network drives."
+      },
       "artifactName": "Kadhai-Beta-${version}-mac-${arch}.${ext}",
       "extraResources": [
         {

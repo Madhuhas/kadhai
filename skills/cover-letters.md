@@ -8,4 +8,4 @@ description: Short, specific cover letters built only from real experience.
 - Two or three proofs from the resume, each tied to something the job ad asks for.
 - Only facts from the resume. Never invent achievements, numbers or enthusiasm for things the person did not mention.
 - Plain, confident, warm; no cliches ("team player", "passionate", "hit the ground running").
-- End with a simple next step. Output a printable HTML page.
+- End with a simple next step. Keep the folder's format (Markdown in a Job hunt folder), otherwise a printable HTML page.

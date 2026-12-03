@@ -76,6 +76,9 @@ export const CATALOG = [
   { id: 'box', name: 'Box', icon: 'BOX', category: 'Work & projects', type: 'signin', checked: 'live', blurb: 'Files in your Box account', run: remote('https://mcp.box.com') },
   { id: 'todoist', name: 'Todoist', icon: 'TD', category: 'Work & projects', type: 'signin', checked: 'live', blurb: 'Tasks and projects in Todoist', run: remote('https://ai.todoist.net/mcp') },
   { id: 'calcom', name: 'Cal.com', icon: 'CAL', category: 'Work & projects', type: 'signin', checked: 'live', blurb: 'Bookings and availability in Cal.com', run: remote('https://mcp.cal.com/mcp') },
+  // Address from tsenta.com/mcp; probed 2026-12-02: 401 with OAuth metadata and dynamic client registration.
+  // It acts for the user (applies to jobs), and is paid past its first 25 applications.
+  { id: 'tsenta', name: 'Tsenta', icon: 'TS', category: 'Work & projects', type: 'signin', checked: 'live', blurb: 'Job search: find jobs, tailor resumes, apply for you and track applications (first 25 applications free, then paid)', run: remote('https://api.autojobs.me/api/v1/mcp') },
   { id: 'zapier', name: 'Zapier', icon: 'ZAP', category: 'Work & projects', type: 'signin', checked: 'live', blurb: 'Thousands of apps through your Zapier account', run: remote('https://mcp.zapier.com/api/mcp/mcp') },
 
   // ----------------------------------------------------------- Web & search

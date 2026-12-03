@@ -52,6 +52,7 @@
         <button id="term-btn" class="pill" title="Terminal: run commands in the open folder, and see the crew's (Ctrl+`)">terminal<span id="term-count" class="badge warn" hidden></span></button>
         <button id="keys-btn" class="pill" title="API keys">keys</button>
         <button id="flows-btn" class="pill" title="Flows: tasks in a row that start on a schedule, on a trigger, or when you press Run">flows<span id="flows-count" class="badge on" hidden></span></button>
+        <button id="jobs-btn" class="pill" title="Jobs: find jobs that fit your profile, apply, and keep track of your applications">jobs</button>
         <button id="mcp-btn" class="pill" title="Connections: GitHub, Google, Notion, web search and more for the crew to use">connect<span id="mcp-count" class="badge on" hidden></span></button>
         <!-- Tools to the left of the line, settings to the right. -->
         <span class="bar-gap" aria-hidden="true"></span>
@@ -72,6 +73,7 @@
             <button class="menu-item phone-only" type="button" data-proxy="term-btn">terminal <span class="muted">run commands in the folder</span></button>
             <button class="menu-item phone-only" type="button" data-proxy="keys-btn">keys <span class="muted">models and API keys</span></button>
             <button class="menu-item phone-only" type="button" data-proxy="flows-btn">flows <span class="muted">tasks that start on their own</span></button>
+            <button class="menu-item phone-only" type="button" data-proxy="jobs-btn">jobs <span class="muted">find, apply, track</span></button>
             <button class="menu-item phone-only" type="button" data-proxy="mcp-btn">connect <span class="muted">apps for the crew to use</span></button>
             <button class="menu-item phone-only" type="button" data-proxy="route-pill">providers <span class="muted">which model is in use</span></button>
             <button class="menu-item phone-only" type="button" data-proxy="settings-btn">settings <span class="muted">look, crew, updates</span><span id="settings-dot-more" class="badge on" hidden>new version</span></button>
@@ -438,6 +440,11 @@
             <button id="set-folder" class="btn sm" type="button">Open another folder...</button>
           </div>
         </section>
+        <section id="set-projects" class="settings-section" data-title="projects">
+          <h4>projects</h4>
+          <p class="muted">Ready-made starting points for the folder that is open now: files, flows and an agent. Files already there are left as they are.</p>
+          <div id="kit-list" class="kit-list"></div>
+        </section>
         <section id="set-updates" class="settings-section" data-title="updates">
           <h4>updates</h4>
           <div id="update-status" class="update-status" role="status"></div>
@@ -501,6 +508,16 @@
       <div id="flow-ndv" class="flow-ndv" role="dialog" aria-label="Node, its input and its output" hidden></div>
       <div id="flow-pop" class="flow-pop" role="dialog" aria-modal="true" hidden></div>
     </div>
+  </dialog>
+
+  <dialog id="jobs-dialog" class="dialog jobs-window" aria-labelledby="jobs-title">
+    <div class="panel-head">
+      <strong id="jobs-title">jobs</strong>
+      <span class="spacer"></span>
+      <button id="jobs-close" class="icon-btn" title="Close" type="button">&times;</button>
+    </div>
+    <div id="jobs-body" class="dialog-body jobs-body"></div>
+    <div id="jobs-foot" class="dialog-foot jobs-foot" hidden></div>
   </dialog>
 
   <dialog id="mcp-dialog" class="dialog wide">

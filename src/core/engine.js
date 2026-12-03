@@ -34,6 +34,8 @@ import { importSkill } from './skillImport.js';
 import { agentDraftSystem, agentDraftUser, shapeAgentDraft, AGENT_DRAFT_INPUT_CHARS } from './agentDraft.js';
 import { extractJson } from './parse.js';
 import { McpHub } from '../protocols/mcpClient.js';
+import { kitList, applyKit } from './kits/index.js';
+import { Jobs } from './jobs.js';
 
 /**
  * Build one fully wired engine for one workspace folder. The web server, the
@@ -222,6 +224,10 @@ export async function createEngine(overrides = {}) {
   // External MCP servers start in the background; the app never waits on them.
   if (overrides.mcp !== false) mcp.loadConfig();
 
+  // Find jobs into jobs/found.md, apply to the ticked ones through Tsenta, and keep a Word file beside
+  // every resume and cover letter; no model call.
+  const jobs = new Jobs({ workspace, bus, toolbox: () => orchestrator.mcp, fetch: overrides.fetch ?? globalThis.fetch, now: overrides.now, wordDelayMs: overrides.wordDelayMs });
+
   return {
     config,
     bus,
@@ -244,6 +250,9 @@ export async function createEngine(overrides = {}) {
     checkpoints,
     git,
     orchestrator,
+    // Project kits (Settings > projects): files, flows and an agent added to this folder; no model call.
+    kits: { list: kitList, apply: (id) => applyKit({ workspace, crew, hiring, flows, orchestrator }, id) },
+    jobs,
     previewUrl: null,
     // Open event streams (dashboards), so they can be ended when this engine is swapped out.
     streams: new Set(),
@@ -341,6 +350,7 @@ export async function createEngine(overrides = {}) {
     async close() {
       triggers.close();
       flows.close();
+      jobs.close();
       if (config.watchKeys) fs.unwatchFile(config.keysFile, onKeysFile);
       orchestrator.stop();
       runner.killAll();

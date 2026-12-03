@@ -115,11 +115,14 @@ function build(info) {
   const el = h(
     'div',
     { class: `term-entry${agent ? ' tinted' : ''}`, style: agent ? tintOf(info.owner) : null },
-    h('div', { class: 'term-cmd' }, h('span', { class: 'term-who' }, who(info.owner)), h('span', { class: 'term-dir' }, ` ~/${info.dir ?? ''} $ `), h('span', { class: 'term-line' }, colourLine(info.command))),
+    info.kind === 'tool'
+      ? h('div', { class: 'term-cmd' }, h('span', { class: 'term-who' }, who(info.owner)), h('span', { class: 'term-dir' }, ' [tool] '), h('span', { class: 'term-line' }, info.tool || info.command))
+      : h('div', { class: 'term-cmd' }, h('span', { class: 'term-who' }, who(info.owner)), h('span', { class: 'term-dir' }, ` ~/${info.dir ?? ''} $ `), h('span', { class: 'term-line' }, colourLine(info.command))),
     out,
     h('div', { class: 'term-status' }, foot, actions),
   );
-  const entry = { id: info.id, el, out, foot, actions, chars: 0, keep: Boolean(info.keep), url: info.url ?? null };
+  if (info.kind === 'tool') out.textContent = info.args || '';
+  const entry = { id: info.id, el, out, foot, actions, chars: 0, keep: Boolean(info.keep), url: info.url ?? null, tool: info.kind === 'tool' };
   entries.set(info.id, entry);
   $('#term-log').append(el);
   return entry;
@@ -131,7 +134,12 @@ const button = (label, onclick) => h('button', { class: 'term-btn', type: 'butto
 function setPhase(entry, phase, info = {}) {
   entry.actions.replaceChildren();
   entry.el.dataset.phase = phase;
-  if (phase === 'request') {
+  if (entry.tool && phase === 'request') {
+    entry.foot.textContent = 'a tool call that acts for you: waiting for your OK';
+    entry.actions.append(button('allow', () => act(api.execAction(entry.id, 'approve'))), button('deny', () => act(api.execAction(entry.id, 'deny'))));
+  } else if (entry.tool && phase === 'running') {
+    entry.foot.textContent = 'allowed, waiting for the answer...';
+  } else if (phase === 'request') {
     entry.foot.textContent = 'waiting for your OK';
     entry.actions.append(button('run', () => act(api.execAction(entry.id, 'approve'))), button('deny', () => act(api.execAction(entry.id, 'deny'))));
   } else if (phase === 'denied') {
@@ -143,7 +151,7 @@ function setPhase(entry, phase, info = {}) {
   } else if (phase === 'end') {
     const ok = info.code === 0;
     entry.el.dataset.phase = ok ? 'ok' : 'fail';
-    const how = info.timedOut ? 'timed out' : info.killed ? 'stopped' : `exit ${info.code}`;
+    const how = entry.tool ? (ok ? 'done' : 'failed') : info.timedOut ? 'timed out' : info.killed ? 'stopped' : `exit ${info.code}`;
     entry.foot.textContent = `${how} · ${((info.durationMs ?? 0) / 1000).toFixed(1)}s`;
     // The final output is authoritative (and already clipped by the server). Say so when there is none.
     entry.out.textContent = (info.output || '').replace(ANSI, '');

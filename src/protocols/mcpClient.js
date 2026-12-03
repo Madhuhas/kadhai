@@ -10,6 +10,11 @@ const STARTUP_TIMEOUT_MS = 90000; // "npx -y ..." may have to download the serve
 const NAME = /^[\w.-]{1,40}$/;
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+// The desktop app carries Node.js for itself only: npx and node come from a Node.js the user installed.
+const notFound = (command) =>
+  /^(npx|node|npm)$/i.test(String(command))
+    ? `"${command}" was not found. Connections need Node.js installed on this computer (nodejs.org), then restart Kadhai.`
+    : `"${command}" was not found on this computer. Is it installed?`;
 // Quote one word for cmd.exe the way programs read it back (the C runtime's rules): a quote is escaped,
 // and the backslashes in front of it or at the very end are doubled - C:\dir\ would otherwise eat the closing quote.
 const quoteWin = (arg) => (/[\s"&|<>^()]/.test(arg) ? `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"` : arg);
@@ -161,7 +166,7 @@ export class McpHub {
         peer.receive(message);
       });
       const exited = new Promise((_, reject) => {
-        child.once('error', (err) => reject(new Error(`could not start: ${err.message}`)));
+        child.once('error', (err) => reject(new Error(err.code === 'ENOENT' ? notFound(spec.command) : `could not start: ${err.message}`)));
         child.once('exit', (code) => {
           peer.close('MCP server exited');
           // Only a server that was up and then died is reported here; one we shut down ourselves is already gone.
@@ -192,6 +197,8 @@ export class McpHub {
             remoteName: tool.name,
             description: clip(String(tool.description ?? '').replace(/\s+/g, ' '), 140),
             params: Object.keys(tool.inputSchema?.properties ?? {}),
+            // The server's own hint; toolActs() still treats a name like "send-..." as acting.
+            ...(tool.annotations?.readOnlyHint === true ? { reads: true } : {}),
           }));
         })(),
       ]);

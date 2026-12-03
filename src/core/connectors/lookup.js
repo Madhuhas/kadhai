@@ -27,7 +27,8 @@ export class LookupConnector {
   }
 
   tools() {
-    return this.list.map(({ name, params, description }) => ({ name, params, description }));
+    // Every look-up only reads, so none of them waits for the operator's OK.
+    return this.list.map(({ name, params, description }) => ({ name, params, description, reads: true }));
   }
 
   async call(name, args = {}) {

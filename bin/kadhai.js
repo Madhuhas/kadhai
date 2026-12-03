@@ -151,6 +151,7 @@ async function main() {
 
   async function answerApproval(request) {
     const who = request.owner === 'user' ? 'you' : nameOf(request.owner);
+    if (request.kind === 'tool') return answerTool(request, who);
     if (opts.yes) {
       say(c.dim(`    allowed (--yes): ${request.command}`));
       return client.approve(request.id, true).catch(() => {});
@@ -165,6 +166,24 @@ async function main() {
     approvals.set(request.id, true);
     const answer = await ask(`${c.yellow('?')} ${who} wants to run ${c.bold(request.command)}  run it? [y/N] `);
     if (!approvals.has(request.id)) return; // answered in the dashboard meanwhile
+    approvals.delete(request.id);
+    if (rl) rl.setPrompt(promptText());
+    await client.approve(request.id, /^y(es)?$/i.test(String(answer ?? '').trim())).catch((err) => say(c.red(`    ${err.message}`)));
+  }
+
+  // A tool call that acts for you (applies, sends, deletes ...). --yes is for commands and never covers it.
+  async function answerTool(request, who) {
+    if (!tty) {
+      say(c.yellow(`    [!] ${who} wants to use the tool ${request.tool} ${request.args ?? ''}`));
+      if (client.mode === 'remote') return say(c.yellow('        waiting for your OK in the dashboard'));
+      say(c.yellow('        not done: a tool that acts for you needs a yes typed here (--yes covers commands only)'));
+      return client.approve(request.id, false).catch(() => {});
+    }
+    approvals.set(request.id, true);
+    say(`${c.yellow('?')} ${who} wants to use ${c.bold(request.tool)} with:`);
+    say(c.grey(`    ${request.args ?? '{}'}`));
+    const answer = await ask(`  allow it? [y/N] `);
+    if (!approvals.has(request.id)) return;
     approvals.delete(request.id);
     if (rl) rl.setPrompt(promptText());
     await client.approve(request.id, /^y(es)?$/i.test(String(answer ?? '').trim())).catch((err) => say(c.red(`    ${err.message}`)));

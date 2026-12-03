@@ -464,7 +464,7 @@ function render() {
   body.replaceChildren(
     ...(mine.length ? [h('h4', { class: 'first' }, 'Yours'), h('div', { class: 'conn-grid' }, ...mine.map(card))] : []),
     ...(browsing && !mine.length ? [h('p', { class: 'muted conn-intro' }, 'Connect a service and the crew can use it while they cook: read a GitHub issue, look up current docs, search the web, query a database. The Chef decides which sub-task needs which connection.')] : []),
-    ...groups.flatMap(([name, list], i) => [name ? h('h4', { class: !mine.length && i === 0 && !browsing ? 'first' : '' }, name) : null, h('div', { class: 'conn-grid' }, ...list.map(card))]),
+    ...groups.flatMap(([name, list], i) => [...(name ? [h('h4', { class: !mine.length && i === 0 && !browsing ? 'first' : '' }, name)] : []), h('div', { class: 'conn-grid' }, ...list.map(card))]),
     ...(shown.length ? [] : [h('p', { class: 'muted conn-empty' }, catalog.entries.length ? `Nothing here matches “${query.trim()}”. If it has an MCP server, add it by hand below.` : 'Loading…')]),
     fold('custom', 'Add a custom MCP server', customForm),
     fold('triggers', 'Start tasks from outside: a webhook, GitHub, Linear, Telegram', ...triggerPanel()),
@@ -510,6 +510,14 @@ export function initMcp() {
     query = search.value;
     render();
   };
+  // Another window asks for one connection by name (the jobs window: "Connect Tsenta").
+  on('connect', (name) => {
+    $('#mcp-btn').onclick();
+    category = 'All';
+    renderChips();
+    search.value = String(name ?? '');
+    search.oninput();
+  });
   // Signing in to Google happens in another tab; this tab hears about it and refreshes.
   on('connectors', loadConnectors);
   $('#mcp-close').onclick = () => dialog.close();

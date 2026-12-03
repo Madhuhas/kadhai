@@ -107,13 +107,13 @@ export function startAcpAgent({ createEngine, input, output, engineOptions = {} 
             locations: [{ path: path.join(current.cwd, data.path) }],
           });
         } else if (type === 'exec:start') {
-          update({ sessionUpdate: 'tool_call', toolCallId: `exec_${data.id}`, title: `Run ${data.command}`, kind: 'execute', status: 'in_progress' });
+          update({ sessionUpdate: 'tool_call', toolCallId: `exec_${data.id}`, title: data.kind === 'tool' ? `Use ${data.command}` : `Run ${data.command}`, kind: data.kind === 'tool' ? 'other' : 'execute', status: 'in_progress' });
         } else if (type === 'exec:end') {
           update({
             sessionUpdate: 'tool_call_update',
             toolCallId: `exec_${data.id}`,
             status: data.code === 0 ? 'completed' : 'failed',
-            content: [{ type: 'content', content: text(`exit code ${data.code}\n${data.output}`) }],
+            content: [{ type: 'content', content: text(data.kind === 'tool' ? data.output : `exit code ${data.code}\n${data.output}`) }],
           });
         } else if (type === 'provider:swap') {
           update({ sessionUpdate: 'agent_thought_chunk', content: text(`\n[hot-swap ${data.from} -> ${data.to}]\n`) });
@@ -126,10 +126,12 @@ export function startAcpAgent({ createEngine, input, output, engineOptions = {} 
           'session/request_permission',
           {
             sessionId,
-            toolCall: { toolCallId: `exec_${request.id}`, title: `Run ${request.command}`, kind: 'execute', status: 'pending', rawInput: { command: request.command } },
+            toolCall: request.kind === 'tool'
+              ? { toolCallId: `exec_${request.id}`, title: `Use ${request.command}`, kind: 'other', status: 'pending', rawInput: { tool: request.tool, args: request.args } }
+              : { toolCallId: `exec_${request.id}`, title: `Run ${request.command}`, kind: 'execute', status: 'pending', rawInput: { command: request.command } },
             options: [
-              { optionId: 'allow', name: 'Run it', kind: 'allow_once' },
-              { optionId: 'reject', name: 'Do not run', kind: 'reject_once' },
+              { optionId: 'allow', name: request.kind === 'tool' ? 'Allow it' : 'Run it', kind: 'allow_once' },
+              { optionId: 'reject', name: request.kind === 'tool' ? 'Do not allow' : 'Do not run', kind: 'reject_once' },
             ],
           },
           { timeoutMs: 5 * 60000 },
